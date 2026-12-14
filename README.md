@@ -1,164 +1,138 @@
-# CampusEats
+# CampusEats Backend
 
-A full-stack campus food delivery and canteen pre-order web application built with React and Spring Boot.
+Spring Boot backend for CampusEats - Campus Food Delivery and Canteen Pre-order System.
 
-## 📋 Project Overview
+## Tech Stack
 
-CampusEats is a comprehensive food ordering system designed specifically for campus environments. Students can browse menus from various campus canteens, place pre-orders, make payments, and pick up their food using QR codes - all while skipping the queue!
-
-## 🚀 Tech Stack
-
-### Backend
-- **Java 17** with **Spring Boot 3.2**
+- **Java 17**
+- **Spring Boot 3.2**
 - **MongoDB** - NoSQL Database
 - **Spring Security + JWT** - Authentication & Authorization
 - **Stripe API** - Payment Processing
 - **Maven** - Build Tool
 
-### Frontend
-- **React 19** - UI Library
-- **Vite** - Build Tool & Dev Server
-- **TailwindCSS** - Styling Framework
-- **React Router 7** - Client-side Routing
-- **Axios** - HTTP Client
-- **EmailJS** - Email Notifications
-- **html5-qrcode** - QR Code Scanning
-- **Recharts** - Analytics & Charts
-
-## 📁 Project Structure
+## Project Structure
 
 ```
-CampusEats/
-├── backend/                 # Spring Boot backend
-│   ├── src/
-│   │   ├── main/
-│   │   │   ├── java/com/campuseats/
-│   │   │   │   ├── config/          # Security & CORS config
-│   │   │   │   ├── controller/      # REST Controllers
-│   │   │   │   ├── dto/             # Data Transfer Objects
-│   │   │   │   ├── model/           # MongoDB Models
-│   │   │   │   ├── repository/      # Data Access Layer
-│   │   │   │   ├── security/        # JWT Components
-│   │   │   │   └── service/         # Business Logic
-│   │   │   └── resources/
-│   │   │       └── application.properties
-│   │   └── test/
-│   ├── pom.xml
-│   └── README.md
-│
-└── frontend/                # React frontend
-    ├── src/
-    │   ├── components/      # Reusable UI components
-    │   ├── context/         # React Context (Auth)
-    │   ├── pages/           # Page components
-    │   ├── services/        # API services
-    │   ├── App.jsx
-    │   └── main.jsx
-    ├── package.json
-    ├── vite.config.js
-    ├── tailwind.config.js
-    └── README.md
+backend/
+├── src/
+│   ├── main/
+│   │   ├── java/com/campuseats/
+│   │   │   ├── config/          # Configuration classes
+│   │   │   ├── controller/      # REST Controllers
+│   │   │   ├── dto/             # Data Transfer Objects
+│   │   │   ├── model/           # MongoDB Models
+│   │   │   ├── repository/      # MongoDB Repositories
+│   │   │   ├── security/        # JWT Security Components
+│   │   │   ├── service/         # Business Logic
+│   │   │   └── CampusEatsApplication.java
+│   │   └── resources/
+│   │       └── application.properties
+│   └── test/
+├── pom.xml
+└── .gitignore
 ```
 
-## ⚙️ Setup Instructions
+## Prerequisites
 
-### Prerequisites
-- **Java 17+**
-- **Maven 3.6+**
-- **Node.js 18+** and npm
-- **MongoDB 4.4+**
+- Java 17 or higher
+- Maven 3.6+
+- MongoDB 4.4+
 
-### Backend Setup
+## Setup Instructions
 
-1. **Install MongoDB** and ensure it's running on `localhost:27017`
+### 1. Install MongoDB
 
-2. **Navigate to backend directory:**
-   ```bash
-   cd backend
-   ```
+**Option A: MongoDB Atlas (Cloud - Recommended)**
 
-3. **Configure application.properties:**
-   ```properties
-   # Update these values
-   jwt.secret=your-secret-key-change-this-in-production-make-it-at-least-256-bits
-   stripe.api.key=your-stripe-secret-key-here
-   ```
+1. Create a free account at [MongoDB Atlas](https://www.mongodb.com/cloud/atlas/register)
+2. Create a FREE M0 cluster
+3. Create a database user and whitelist your IP
+4. Get your connection string
 
-4. **Build and run:**
-   ```bash
-   mvn clean install
-   mvn spring-boot:run
-   ```
+📖 **Detailed Guide:** See [MONGODB_SETUP.md](MONGODB_SETUP.md)
 
-   Backend will start on `http://localhost:8080`
+**Option B: Local MongoDB**
 
-### Frontend Setup
+Download and install MongoDB from [mongodb.com](https://www.mongodb.com/try/download/community)
 
-1. **Navigate to frontend directory:**
-   ```bash
-   cd frontend
-   ```
+### 2. Configure Environment Variables
 
-2. **Install dependencies:**
-   ```bash
-   npm install
-   ```
+**Create a `.env` file** in the backend directory (or set system environment variables):
 
-3. **Run development server:**
-   ```bash
-   npm run dev
-   ```
+```properties
+# MongoDB Atlas connection string (or use localhost)
+MONGODB_URI=mongodb+srv://your-username:your-password@your-cluster.xxxxx.mongodb.net/campuseats?retryWrites=true&w=majority
 
-   Frontend will start on `http://localhost:5173`
+# JWT Secret (change this!)
+JWT_SECRET=your-super-secret-jwt-key-at-least-32-characters-long
 
-## 🎯 Features
+# Stripe API Key (optional for now)
+STRIPE_API_KEY=sk_test_your-stripe-key
 
-### ✅ Implemented
-- User authentication (signup/login) with JWT
-- Secure password hashing
-- Protected routes
-- Responsive UI with TailwindCSS
-- API proxy configuration
-- MongoDB integration
+# CORS Origins
+CORS_ALLOWED_ORIGINS=http://localhost:5173
+```
 
-### 🚧 In Development
-- **Food Booking Management** - Browse menus, place orders, track status
-- **Review System** - Rate and review orders
-- **QR Code Features** - Generate and scan QR codes for order pickup
-- **Payment Integration** - Stripe payment processing
-- **Email Notifications** - Order confirmations via EmailJS
-- **Analytics Dashboard** - Order statistics with Recharts
+**Windows PowerShell:**
+```powershell
+$env:MONGODB_URI="mongodb+srv://username:password@cluster.mongodb.net/campuseats?retryWrites=true&w=majority"
+$env:JWT_SECRET="your-secret-key-here"
+```
 
-## 👥 Team Structure
+> **Note:** If `MONGODB_URI` is not set, the application will use `mongodb://localhost:27017/campuseats`
 
-This is a team project with 4 members, each working on dedicated branches:
+### 3. Build the Project
 
-- **Team Leader** - Food Booking Management, Review System, QR Code Features
-- **Member 2** - [Assign responsibilities]
-- **Member 3** - [Assign responsibilities]
-- **Member 4** - [Assign responsibilities]
+```bash
+mvn clean install
+```
 
-## 🔐 API Endpoints
+### 4. Run the Application
 
-### Public Endpoints
+```bash
+mvn spring-boot:run
+```
+
+The backend will start on `http://localhost:8080`
+
+## API Endpoints
+
+### Authentication
+
 - `POST /api/auth/signup` - Register new user
 - `POST /api/auth/login` - Login user
 
-### Protected Endpoints
-All other endpoints require JWT authentication via `Authorization: Bearer <token>` header.
+### Protected Routes
 
-## 🛠️ Development Workflow
+All other routes require JWT authentication. Include the token in the Authorization header:
 
-1. **Create feature branch** from your assigned branch
-2. **Develop your feature** following the project structure
-3. **Test locally** with both backend and frontend running
-4. **Commit and push** to your branch
-5. **Create pull request** for review
+```
+Authorization: Bearer <your-jwt-token>
+```
 
-## 📝 License
+## Development
+
+### Adding New Features
+
+1. Create model in `model/` package
+2. Create repository in `repository/` package
+3. Create service in `service/` package
+4. Create controller in `controller/` package
+5. Add DTOs in `dto/` package if needed
+
+### Testing
+
+```bash
+mvn test
+```
+
+## Team Responsibilities
+
+- **Food Booking Management** - Order creation, management, and tracking
+- **Review System** - User reviews and ratings
+- **QR Code Features** - QR code generation and scanning for orders
+
+## License
 
 Private - Team Project
-
----
-
-**Happy Coding! 🚀**
