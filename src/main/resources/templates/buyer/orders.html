@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{fragments/layout :: head('Order History')}"></head>
+<body class="bg-white text-gray-900 min-h-screen flex flex-col">
+<header th:replace="~{fragments/layout :: navbar}"></header>
+<div th:replace="~{fragments/layout :: alerts}"></div>
+
+<main class="max-w-5xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1">
+    <div class="pb-6 border-b border-gray-200 flex items-center justify-between">
+        <div>
+            <h1 class="text-2xl font-semibold text-gray-900">Order History</h1>
+            <p class="text-sm text-gray-500 mt-1">Track multi-seller sub-orders and manage eligible cancellations.</p>
+        </div>
+        <a th:href="@{/products}" class="text-sm font-medium text-gray-700 hover:text-gray-900 underline">Marketplace</a>
+    </div>
+
+    <div th:if="${#lists.isEmpty(orders)}" class="mt-8 border border-gray-200 rounded-lg p-12 text-center bg-gray-50">
+        <p class="text-sm font-medium text-gray-900">No orders found</p>
+        <a th:href="@{/products}" class="mt-4 inline-block px-4 py-2 text-sm font-medium text-white bg-gray-900 rounded-md">
+            Start Shopping
+        </a>
+    </div>
+
+    <div th:unless="${#lists.isEmpty(orders)}" class="mt-6 space-y-4">
+        <div th:each="o : ${orders}" class="border border-gray-200 rounded-lg bg-white p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+                <div class="flex items-center gap-3">
+                    <a th:href="@{/buyer/orders/{id}(id=${o.orderId})}"
+                       class="font-semibold text-gray-900 hover:underline" th:text="${o.orderNumber}">CE-001</a>
+                    <span class="text-xs px-2.5 py-0.5 rounded-full bg-gray-100 border border-gray-200 text-gray-800 font-medium"
+                          th:text="${o.orderStatus}">PENDING</span>
+                </div>
+                <p class="text-xs text-gray-500 mt-1">
+                    Placed <span th:text="${#temporals.format(o.createdAt, 'yyyy-MM-dd HH:mm')}"></span>
+                    · <span th:text="${#lists.size(o.subOrders)}">1</span> seller(s)
+                </p>
+            </div>
+            <div class="flex items-center gap-4">
+                <span class="text-base font-semibold text-gray-900"
+                      th:text="'$' + ${#numbers.formatDecimal(o.totalAmount, 1, 2)}">$0.00</span>
+                <a th:href="@{/buyer/orders/{id}(id=${o.orderId})}"
+                   class="px-3.5 py-1.5 text-xs font-medium border border-gray-300 rounded-md hover:bg-gray-50">
+                    Track Order
+                </a>
+            </div>
+        </div>
+    </div>
+</main>
+
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

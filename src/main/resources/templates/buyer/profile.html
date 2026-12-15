@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{fragments/layout :: head('Buyer Profile')}"></head>
+<body class="bg-white text-gray-900 min-h-screen flex flex-col">
+<header th:replace="~{fragments/layout :: navbar}"></header>
+<div th:replace="~{fragments/layout :: alerts}"></div>
+
+<main class="max-w-5xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1 space-y-8">
+    <div class="pb-6 border-b border-gray-200">
+        <h1 class="text-2xl font-semibold text-gray-900">Profile & Addresses</h1>
+        <p class="text-sm text-gray-500 mt-1">Manage your account information, password, and saved delivery addresses.</p>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <section class="border border-gray-200 rounded-lg p-6 bg-white">
+            <h2 class="text-base font-semibold text-gray-900 mb-4">Account Details</h2>
+            <form th:action="@{/buyer/profile/update}" method="post" class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Email</label>
+                    <input type="email" th:value="${user.email}" disabled
+                           class="w-full px-3 py-2 text-sm border border-gray-200 bg-gray-50 rounded-md text-gray-500"/>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Full Name</label>
+                    <input type="text" name="fullName" th:value="${user.fullName}" required
+                           class="w-full px-3 py-2 text-sm border border-gray-300 rounded-md"/>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Phone Number</label>
+                    <input type="text" name="phoneNumber" th:value="${user.phoneNumber}"
+                           class="w-full px-3 py-2 text-sm border border-gray-300 rounded-md"/>
+                </div>
+                <button type="submit" class="px-4 py-2 text-sm font-medium text-white bg-gray-900 hover:bg-gray-800 rounded-md">
+                    Save Changes
+                </button>
+            </form>
+        </section>
+
+        <section class="border border-gray-200 rounded-lg p-6 bg-white">
+            <h2 class="text-base font-semibold text-gray-900 mb-4">Change Password</h2>
+            <form th:action="@{/buyer/profile/password}" method="post" class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Current Password</label>
+                    <input type="password" name="currentPassword" required
+                           class="w-full px-3 py-2 text-sm border border-gray-300 rounded-md"/>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">New Password</label>
+                    <input type="password" name="newPassword" required minlength="6"
+                           class="w-full px-3 py-2 text-sm border border-gray-300 rounded-md"/>
+                </div>
+                <button type="submit" class="px-4 py-2 text-sm font-medium text-gray-900 border border-gray-300 hover:bg-gray-50 rounded-md">
+                    Update Password
+                </button>
+            </form>
+        </section>
+    </div>
+
+    <!-- Address Book -->
+    <section class="border border-gray-200 rounded-lg p-6 bg-white space-y-6">
+        <h2 class="text-base font-semibold text-gray-900">Saved Addresses</h2>
+
+        <div th:if="${#lists.isEmpty(addresses)}" class="text-sm text-gray-500">No saved addresses yet.</div>
+        <div th:unless="${#lists.isEmpty(addresses)}" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div th:each="addr : ${addresses}" class="p-4 border border-gray-200 rounded-md flex justify-between items-start gap-3">
+                <div class="text-sm">
+                    <p class="font-medium text-gray-900" th:text="${addr.fullAddress}">Address</p>
+                    <p class="text-gray-500">
+                        <span th:text="${addr.city}">City</span>
+                        <span th:if="${addr.state != null}" th:text="', ' + ${addr.state}"></span>
+                        <span th:if="${addr.postalCode != null}" th:text="' ' + ${addr.postalCode}"></span>
+                    </p>
+                    <span th:if="${addr.isDefault}" class="inline-block mt-1 text-xs px-2 py-0.5 rounded bg-gray-100 text-gray-700">Default</span>
+                </div>
+                <form th:action="@{/buyer/addresses/{id}/delete(id=${addr.addressId})}" method="post">
+                    <button type="submit" class="text-xs text-gray-500 hover:text-red-600">Delete</button>
+                </form>
+            </div>
+        </div>
+
+        <form th:action="@{/buyer/addresses}" th:object="${addressRequest}" method="post"
+              class="pt-5 border-t border-gray-200 grid grid-cols-1 sm:grid-cols-4 gap-3">
+            <input type="text" th:field="*{fullAddress}" placeholder="Full Address" required
+                   class="sm:col-span-2 px-3 py-2 text-sm border border-gray-300 rounded-md"/>
+            <input type="text" th:field="*{city}" placeholder="City" required
+                   class="px-3 py-2 text-sm border border-gray-300 rounded-md"/>
+            <input type="text" th:field="*{state}" placeholder="State"
+                   class="px-3 py-2 text-sm border border-gray-300 rounded-md"/>
+            <input type="text" th:field="*{postalCode}" placeholder="Postal Code"
+                   class="px-3 py-2 text-sm border border-gray-300 rounded-md"/>
+            <label class="flex items-center gap-2 text-sm text-gray-700">
+                <input type="checkbox" th:field="*{isDefault}"/> Set as default
+            </label>
+            <div class="sm:col-span-2 flex justify-end">
+                <button type="submit" class="px-4 py-2 text-sm font-medium text-white bg-gray-900 hover:bg-gray-800 rounded-md">
+                    Add Address
+                </button>
+            </div>
+        </form>
+    </section>
+</main>
+
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

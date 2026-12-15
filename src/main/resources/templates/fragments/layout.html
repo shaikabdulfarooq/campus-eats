@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security" lang="en">
+<head th:fragment="head(title)">
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <meta name="_csrf" th:if="${_csrf != null}" th:content="${_csrf.token}"/>
+    <meta name="_csrf_header" th:if="${_csrf != null}" th:content="${_csrf.headerName}"/>
+    <title th:text="${title} + ' · Campus Eats'">Campus Eats</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com"/>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/htmx.org@2.0.3"></script>
+    <style>
+        body { font-family: 'Inter', system-ui, -apple-system, sans-serif; background-color: #FFFFFF; color: #111827; }
+    </style>
+    <script>
+        document.addEventListener('htmx:configRequest', function (evt) {
+            const tokenMeta = document.querySelector('meta[name="_csrf"]');
+            const headerMeta = document.querySelector('meta[name="_csrf_header"]');
+            if (tokenMeta && headerMeta) {
+                evt.detail.headers[headerMeta.content] = tokenMeta.content;
+            }
+        });
+    </script>
+</head>
+
+<body class="bg-white text-gray-900 antialiased min-h-screen flex flex-col">
+
+<header th:fragment="navbar" class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-gray-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+        <a th:href="@{/}" class="flex items-center gap-2.5 text-gray-900 font-semibold tracking-tight text-lg">
+            <span class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-gray-900 text-white text-xs font-bold">CE</span>
+            <span>Campus Eats</span>
+        </a>
+
+        <nav class="hidden md:flex items-center gap-6 text-sm font-medium text-gray-600">
+            <a th:href="@{/products}" class="hover:text-gray-900 transition-colors">Marketplace</a>
+            <th:block sec:authorize="hasRole('BUYER')">
+                <a th:href="@{/buyer/dashboard}" class="hover:text-gray-900 transition-colors">Dashboard</a>
+                <a th:href="@{/buyer/orders}" class="hover:text-gray-900 transition-colors">Orders</a>
+                <a th:href="@{/buyer/cart}" class="hover:text-gray-900 transition-colors inline-flex items-center gap-1.5">
+                    <span>Cart</span>
+                    <span id="nav-cart-count" th:if="${cartCount != null}" th:text="${cartCount}"
+                          class="px-1.5 py-0.5 text-xs rounded-full bg-gray-100 border border-gray-200 text-gray-900">0</span>
+                </a>
+                <a th:href="@{/buyer/profile}" class="hover:text-gray-900 transition-colors">Profile</a>
+            </th:block>
+            <th:block sec:authorize="hasRole('SELLER')">
+                <a th:href="@{/seller/dashboard}" class="hover:text-gray-900 transition-colors">Dashboard</a>
+                <a th:href="@{/seller/products}" class="hover:text-gray-900 transition-colors">Inventory</a>
+                <a th:href="@{/seller/orders}" class="hover:text-gray-900 transition-colors">Orders</a>
+                <a th:href="@{/seller/profile}" class="hover:text-gray-900 transition-colors">Profile</a>
+            </th:block>
+        </nav>
+
+        <div class="flex items-center gap-3">
+            <th:block sec:authorize="isAnonymous()">
+                <a th:href="@{/auth/buyer/login}"
+                   class="text-sm font-medium text-gray-700 hover:text-gray-900 px-3 py-1.5 rounded-md border border-gray-200 hover:bg-gray-50">
+                    Sign in
+                </a>
+                <a th:href="@{/auth/buyer/register}"
+                   class="text-sm font-medium text-white bg-gray-900 hover:bg-gray-800 px-3.5 py-1.5 rounded-md">
+                    Get started
+                </a>
+            </th:block>
+            <th:block sec:authorize="isAuthenticated()">
+                <span class="hidden sm:inline text-xs text-gray-500" sec:authentication="name"></span>
+                <form th:action="@{/auth/logout}" method="post" class="inline">
+                    <button type="submit"
+                            class="text-sm font-medium text-gray-700 hover:text-gray-900 px-3 py-1.5 rounded-md border border-gray-200 hover:bg-gray-50">
+                        Sign out
+                    </button>
+                </form>
+            </th:block>
+        </div>
+    </div>
+</header>
+
+<div th:fragment="alerts" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-4 space-y-2">
+    <div th:if="${message}" class="p-3.5 rounded-md bg-gray-50 border border-gray-300 text-sm text-gray-900 flex items-center justify-between">
+        <span th:text="${message}"></span>
+    </div>
+    <div th:if="${error}" class="p-3.5 rounded-md bg-red-50 border border-red-200 text-sm text-red-800 flex items-center justify-between">
+        <span th:text="${error}"></span>
+    </div>
+</div>
+
+<footer th:fragment="footer" class="mt-auto border-t border-gray-200 bg-white">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-gray-500">
+        <span>Campus Eats Marketplace · Pure-Java Spring Boot + SQL</span>
+        <div class="flex items-center gap-4">
+            <a th:href="@{/products}" class="hover:text-gray-900">Browse</a>
+            <a th:href="@{/auth/buyer/login}" class="hover:text-gray-900">Buyer Portal</a>
+            <a th:href="@{/auth/seller/login}" class="hover:text-gray-900">Seller Portal</a>
+        </div>
+    </div>
+</footer>
+
+</body>
+</html>

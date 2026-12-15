@@ -1,386 +1,300 @@
 package com.campuseats.service;
 
-import com.campuseats.dto.CreateOrderRequest;
-import com.campuseats.dto.OrderResponse;
-import com.campuseats.model.Cart;
-import com.campuseats.model.CartItem;
-import com.campuseats.model.Order;
-import com.campuseats.repository.CartRepository;
+import com.campuseats.dto.OrderDTO;
+import com.campuseats.dto.OrderItemDTO;
+import com.campuseats.dto.SellerAnalyticsDTO;
+import com.campuseats.dto.SellerSubOrderDTO;
+import com.campuseats.entity.Order;
+import com.campuseats.entity.OrderItem;
+import com.campuseats.entity.Product;
+import com.campuseats.entity.SellerSubOrder;
+import com.campuseats.entity.User;
+import com.campuseats.exception.InvalidOrderTransitionException;
+import com.campuseats.exception.ResourceNotFoundException;
+import com.campuseats.exception.UnauthorizedAccessException;
+import com.campuseats.repository.OrderItemRepository;
 import com.campuseats.repository.OrderRepository;
-import com.campuseats.model.MenuItem;
-import com.campuseats.repository.MenuItemRepository;
+import com.campuseats.repository.ProductRepository;
+import com.campuseats.repository.SellerSubOrderRepository;
+import com.campuseats.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
-import java.util.ArrayList;
-import java.util.HashMap;
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 public class OrderService {
 
-        private final OrderRepository orderRepository;
-        private final CartRepository cartRepository;
-        private final QRCodeService qrCodeService;
-        private final PushNotificationService pushNotificationService;
-        private final LoyaltyService loyaltyService;
-        private final EmailService emailService;
-        private final MenuItemRepository menuItemRepository;
+    private final OrderRepository orderRepository;
+    private final SellerSubOrderRepository subOrderRepository;
+    private final OrderItemRepository orderItemRepository;
+    private final ProductRepository productRepository;
+    private final UserRepository userRepository;
 
-        public List<OrderResponse> createOrder(String userId, CreateOrderRequest request) {
-                // Get user's cart
-                Cart cart = cartRepository.findByUserId(userId)
-                                .orElseThrow(() -> new RuntimeException("Cart not found"));
+    @Transactional(readOnly = true)
+    public List<OrderDTO> getBuyerOrders(Long buyerId) {
+        requireBuyer(buyerId);
+        return orderRepository.findByBuyerIdOrderByCreatedAtDesc(buyerId).stream()
+                .map(this::toDto).collect(Collectors.toList());
+    }
 
-                if (cart.getItems() == null || cart.getItems().isEmpty()) {
-                        throw new RuntimeException("Cart is empty");
-                }
+    @Transactional(readOnly = true)
+    public OrderDTO getOrder(Long buyerId, Long orderId) {
+        requireBuyer(buyerId);
+        Order order = orderRepository.findByOrderIdAndBuyerId(orderId, buyerId)
+                .orElseThrow(() -> new ResourceNotFoundException("Order " + orderId + " not found"));
+        return toDto(order);
+    }
 
-                // Validate order type
-                if (request.getOrderType() == null ||
-                                (!request.getOrderType().equals("NOW") && !request.getOrderType().equals("LATER"))) {
-                        throw new RuntimeException("Invalid order type. Must be 'NOW' or 'LATER'");
-                }
+    @Transactional
+    public OrderDTO cancelOrder(Long buyerId, Long orderId) {
+        requireBuyer(buyerId);
+        Order order = orderRepository.findByOrderIdAndBuyerId(orderId, buyerId)
+                .orElseThrow(() -> new ResourceNotFoundException("Order " + orderId + " not found"));
 
-                // Validate pickup date/time for LATER orders
-                if (request.getOrderType().equals("LATER")) {
-                        if (request.getPickupDate() == null || request.getPickupDate().trim().isEmpty()) {
-                                throw new RuntimeException("Pickup date is required for scheduled orders");
-                        }
-                        if (request.getPickupTime() == null || request.getPickupTime().trim().isEmpty()) {
-                                throw new RuntimeException("Pickup time is required for scheduled orders");
-                        }
-                }
-
-                // Calculate total for all orders (for proportional discount split)
-                double sessionTotal = cart.getItems().stream()
-                                .mapToDouble(item -> item.getPrice() * item.getQuantity())
-                                .sum();
-
-                // Handle loyalty points redemption
-                int pointsToRedeem = 0;
-                double totalDiscount = 0.0;
-                if (request.getPointsToRedeem() != null && request.getPointsToRedeem() > 0) {
-                        pointsToRedeem = request.getPointsToRedeem();
-                        totalDiscount = (double) pointsToRedeem; // Rs. 1 per point
-
-                        // Verify and deduct loyalty points
-                        try {
-                                loyaltyService.redeemPoints(userId, pointsToRedeem);
-                        } catch (Exception e) {
-                                throw new RuntimeException("Failed to redeem points: " + e.getMessage());
-                        }
-                }
-
-                // Group cart items by canteen
-                Map<String, List<CartItem>> itemsByCanteen = groupItemsByCanteen(cart.getItems());
-
-                // Create separate orders for each canteen
-                List<OrderResponse> createdOrders = new ArrayList<>();
-
-                for (Map.Entry<String, List<CartItem>> entry : itemsByCanteen.entrySet()) {
-                        String canteenId = entry.getKey();
-                        List<CartItem> canteenItems = entry.getValue();
-
-                        // Calculate subtotal for this canteen
-                        double canteenSubtotal = canteenItems.stream()
-                                        .mapToDouble(item -> item.getPrice() * item.getQuantity())
-                                        .sum();
-
-                        // Calculate proportional discount for this order
-                        double canteenDiscount = 0.0;
-                        int canteenPointsRedeemed = 0;
-                        if (totalDiscount > 0 && sessionTotal > 0) {
-                                canteenDiscount = (canteenSubtotal / sessionTotal) * totalDiscount;
-                                canteenPointsRedeemed = (int) Math
-                                                .round((canteenSubtotal / sessionTotal) * pointsToRedeem);
-                        }
-
-                        // Create order items for this canteen
-                        List<Order.OrderItem> orderItems = canteenItems.stream()
-                                        .map(cartItem -> new Order.OrderItem(
-                                                        cartItem.getMenuItemId(),
-                                                        cartItem.getName(),
-                                                        cartItem.getPrice(),
-                                                        cartItem.getQuantity(),
-                                                        cartItem.getCanteenId(),
-                                                        cartItem.getCanteenName(),
-                                                        cartItem.getImageUrl()))
-                                        .collect(Collectors.toList());
-
-                        // Create order for this canteen
-                        Order order = new Order();
-                        order.setUserId(userId);
-                        order.setOrderItems(orderItems);
-                        order.setCustomerName(request.getCustomerName());
-                        order.setCustomerEmail(request.getCustomerEmail());
-                        order.setCustomerPhone(request.getCustomerPhone());
-
-                        // Set order type
-                        order.setOrderType(Order.OrderType.valueOf(request.getOrderType()));
-
-                        // Set pickup date/time based on order type
-                        if (request.getOrderType().equals("NOW")) {
-                                // For NOW orders, set current date and time
-                                java.time.LocalDate currentDate = java.time.LocalDate.now();
-                                java.time.LocalTime currentTime = java.time.LocalTime.now();
-                                order.setPickupDate(currentDate.toString());
-                                order.setPickupTime(currentTime
-                                                .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")));
-                        } else {
-                                // For LATER orders, use provided date/time
-                                order.setPickupDate(request.getPickupDate());
-                                order.setPickupTime(request.getPickupTime());
-                        }
-
-                        order.setTotalAmount(canteenSubtotal - canteenDiscount);
-                        order.setDiscountAmount(canteenDiscount);
-                        order.setLoyaltyPointsRedeemed(canteenPointsRedeemed);
-                        order.setPaymentStatus("pending");
-
-                        Order savedOrder = orderRepository.save(order);
-                        createdOrders.add(convertToResponse(savedOrder));
-                }
-
-                return createdOrders;
+        if (order.getOrderStatus() != Order.OrderStatus.PENDING
+                && order.getOrderStatus() != Order.OrderStatus.CONFIRMED) {
+            throw new InvalidOrderTransitionException(
+                    "Order " + orderId + " in status " + order.getOrderStatus()
+                            + " cannot be cancelled (only PENDING or CONFIRMED).");
         }
 
-        // Helper method to group cart items by canteen
-        private Map<String, List<CartItem>> groupItemsByCanteen(List<CartItem> cartItems) {
-                Map<String, List<CartItem>> grouped = new HashMap<>();
-                for (CartItem item : cartItems) {
-                        grouped.computeIfAbsent(item.getCanteenId(), k -> new ArrayList<>()).add(item);
-                }
-                return grouped;
+        order.setOrderStatus(Order.OrderStatus.CANCELLED);
+        order.setUpdatedAt(LocalDateTime.now());
+
+        // Restore stock for every sub-order item being cancelled.
+        for (SellerSubOrder sub : order.getSubOrders()) {
+            if (sub.getSubOrderStatus() == SellerSubOrder.SubOrderStatus.PENDING
+                    || sub.getSubOrderStatus() == SellerSubOrder.SubOrderStatus.CONFIRMED) {
+                sub.setSubOrderStatus(SellerSubOrder.SubOrderStatus.CANCELLED);
+                sub.setUpdatedAt(LocalDateTime.now());
+                restoreStockForItems(sub.getItems());
+            }
+        }
+        orderRepository.save(order);
+        return toDto(order);
+    }
+
+    @Transactional(readOnly = true)
+    public List<SellerSubOrderDTO> getSellerSubOrders(Long sellerId) {
+        requireSeller(sellerId);
+        return subOrderRepository.findBySellerIdOrderByCreatedAtDesc(sellerId).stream()
+                .map(this::toSubOrderDto).collect(Collectors.toList());
+    }
+
+    @Transactional(readOnly = true)
+    public List<SellerSubOrderDTO> getSellerSubOrdersByStatus(Long sellerId,
+                                                              SellerSubOrder.SubOrderStatus status) {
+        requireSeller(sellerId);
+        return subOrderRepository.findBySellerIdAndSubOrderStatusOrderByCreatedAtDesc(sellerId, status).stream()
+                .map(this::toSubOrderDto).collect(Collectors.toList());
+    }
+
+    @Transactional
+    public SellerSubOrderDTO updateSubOrderStatus(Long sellerId, Long subOrderId, String newStatus) {
+        requireSeller(sellerId);
+        SellerSubOrder sub = subOrderRepository.findBySubOrderIdAndSellerId(subOrderId, sellerId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Sub-order " + subOrderId + " not found or not owned by seller " + sellerId));
+
+        SellerSubOrder.SubOrderStatus current = sub.getSubOrderStatus();
+        SellerSubOrder.SubOrderStatus target;
+        try {
+            target = SellerSubOrder.SubOrderStatus.valueOf(newStatus.toUpperCase());
+        } catch (IllegalArgumentException e) {
+            throw new InvalidOrderTransitionException("Unknown sub-order status: " + newStatus);
         }
 
-        public List<OrderResponse> getUserOrders(String userId) {
-                List<Order> orders = orderRepository.findByUserIdOrderByCreatedAtDesc(userId);
-                return orders.stream()
-                                .map(this::convertToResponse)
-                                .collect(Collectors.toList());
+        validateSubOrderTransition(current, target);
+
+        sub.setSubOrderStatus(target);
+        sub.setUpdatedAt(LocalDateTime.now());
+
+        OrderItem.ItemStatus mappedItemStatus = switch (target) {
+            case PENDING -> OrderItem.ItemStatus.PENDING;
+            case CONFIRMED -> OrderItem.ItemStatus.CONFIRMED;
+            case REJECTED -> OrderItem.ItemStatus.REJECTED;
+            case PROCESSING -> OrderItem.ItemStatus.PROCESSING;
+            case SHIPPED, OUT_FOR_DELIVERY -> OrderItem.ItemStatus.SHIPPED;
+            case DELIVERED -> OrderItem.ItemStatus.DELIVERED;
+            case CANCELLED -> OrderItem.ItemStatus.CANCELLED;
+            case FAILED -> OrderItem.ItemStatus.FAILED;
+        };
+        for (OrderItem item : sub.getItems()) {
+            item.setItemStatus(mappedItemStatus);
         }
 
-        public List<OrderResponse> getCanteenOrders(String canteenId) {
-                List<Order> orders = orderRepository.findByOrderItemsCanteenIdOrderByCreatedAtDesc(canteenId);
-                return orders.stream()
-                                .map(order -> convertToResponseForCanteen(order, canteenId))
-                                .collect(Collectors.toList());
+        // Rejecting or cancelling a sub-order restores stock.
+        if (target == SellerSubOrder.SubOrderStatus.REJECTED
+                || target == SellerSubOrder.SubOrderStatus.CANCELLED) {
+            restoreStockForItems(sub.getItems());
         }
 
-        public OrderResponse getOrderById(String orderId, String userId) {
-                Order order;
-                if (userId != null) {
-                        order = orderRepository.findByIdAndUserId(orderId, userId)
-                                        .orElseThrow(() -> new RuntimeException("Order not found"));
-                } else {
-                        // For public status checking (no userId verification)
-                        order = orderRepository.findById(orderId)
-                                        .orElseThrow(() -> new RuntimeException("Order not found"));
-                }
-                return convertToResponse(order);
+        subOrderRepository.save(sub);
+        syncParentOrderStatus(sub.getOrderId());
+        return toSubOrderDto(sub);
+    }
+
+    @Transactional(readOnly = true)
+    public SellerAnalyticsDTO getSellerAnalytics(Long sellerId) {
+        requireSeller(sellerId);
+        List<SellerSubOrder> subs = subOrderRepository.findBySellerIdOrderByCreatedAtDesc(sellerId);
+        BigDecimal totalRevenue = subs.stream()
+                .filter(s -> s.getSubOrderStatus() != SellerSubOrder.SubOrderStatus.CANCELLED
+                        && s.getSubOrderStatus() != SellerSubOrder.SubOrderStatus.REJECTED
+                        && s.getSubOrderStatus() != SellerSubOrder.SubOrderStatus.FAILED)
+                .map(SellerSubOrder::getTotalAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        long pendingOrders = subs.stream()
+                .filter(s -> s.getSubOrderStatus() == SellerSubOrder.SubOrderStatus.PENDING)
+                .count();
+        List<Product> products = productRepository.findBySellerIdOrderByCreatedAtDesc(sellerId);
+        long activeProducts = products.stream()
+                .filter(p -> p.getProductStatus() == Product.ProductStatus.ACTIVE)
+                .count();
+        long lowStockProducts = products.stream()
+                .filter(p -> p.getAvailableQuantity() != null && p.getAvailableQuantity() <= ProductService.LOW_STOCK_THRESHOLD)
+                .count();
+        return new SellerAnalyticsDTO(totalRevenue, subs.size(), pendingOrders, activeProducts, lowStockProducts);
+    }
+
+    private void syncParentOrderStatus(Long orderId) {
+        orderRepository.findById(orderId).ifPresent(order -> {
+            List<SellerSubOrder> subs = subOrderRepository.findByOrderIdOrderByCreatedAtAsc(orderId);
+            if (subs.isEmpty()) return;
+            boolean allDelivered = subs.stream().allMatch(s -> s.getSubOrderStatus() == SellerSubOrder.SubOrderStatus.DELIVERED);
+            boolean allCancelledOrRejected = subs.stream().allMatch(s ->
+                    s.getSubOrderStatus() == SellerSubOrder.SubOrderStatus.CANCELLED
+                            || s.getSubOrderStatus() == SellerSubOrder.SubOrderStatus.REJECTED);
+            if (allDelivered) {
+                order.setOrderStatus(Order.OrderStatus.DELIVERED);
+            } else if (allCancelledOrRejected) {
+                order.setOrderStatus(Order.OrderStatus.CANCELLED);
+            } else if (subs.stream().anyMatch(s -> s.getSubOrderStatus() == SellerSubOrder.SubOrderStatus.OUT_FOR_DELIVERY)) {
+                order.setOrderStatus(Order.OrderStatus.OUT_FOR_DELIVERY);
+            } else if (subs.stream().anyMatch(s -> s.getSubOrderStatus() == SellerSubOrder.SubOrderStatus.SHIPPED)) {
+                order.setOrderStatus(Order.OrderStatus.SHIPPED);
+            } else if (subs.stream().anyMatch(s -> s.getSubOrderStatus() == SellerSubOrder.SubOrderStatus.PROCESSING)) {
+                order.setOrderStatus(Order.OrderStatus.PROCESSING);
+            } else if (subs.stream().anyMatch(s -> s.getSubOrderStatus() == SellerSubOrder.SubOrderStatus.CONFIRMED)) {
+                order.setOrderStatus(Order.OrderStatus.CONFIRMED);
+            }
+            order.setUpdatedAt(LocalDateTime.now());
+            orderRepository.save(order);
+        });
+    }
+
+    /* ---------------------------------------------------------------- */
+
+    private void validateSubOrderTransition(SellerSubOrder.SubOrderStatus from,
+                                            SellerSubOrder.SubOrderStatus to) {
+        if (from == to) return;
+        Set<SellerSubOrder.SubOrderStatus> validFromPending =
+                Set.of(SellerSubOrder.SubOrderStatus.CONFIRMED,
+                        SellerSubOrder.SubOrderStatus.REJECTED,
+                        SellerSubOrder.SubOrderStatus.CANCELLED);
+        Set<SellerSubOrder.SubOrderStatus> validFromConfirmed =
+                Set.of(SellerSubOrder.SubOrderStatus.PROCESSING,
+                        SellerSubOrder.SubOrderStatus.CANCELLED);
+        Set<SellerSubOrder.SubOrderStatus> chain =
+                Set.of(SellerSubOrder.SubOrderStatus.SHIPPED,
+                        SellerSubOrder.SubOrderStatus.OUT_FOR_DELIVERY,
+                        SellerSubOrder.SubOrderStatus.DELIVERED);
+
+        if (from == SellerSubOrder.SubOrderStatus.PENDING && !validFromPending.contains(to)) {
+            throw new InvalidOrderTransitionException("PENDING sub-order can only move to CONFIRMED, REJECTED or CANCELLED.");
         }
-
-        public void updateOrderPaymentStatus(String orderId, String status, String paymentIntentId) {
-                Order order = orderRepository.findById(orderId)
-                                .orElseThrow(() -> new RuntimeException("Order not found"));
-                order.setPaymentStatus(status);
-                order.setStripePaymentIntentId(paymentIntentId);
-
-                // Generate QR code for successful payments
-                if ("succeeded".equals(status)) {
-                        String qrCode = qrCodeService.generateQRCode(orderId);
-                        order.setQrCodeBase64(qrCode);
-
-                        // Award loyalty points (1 point per Rs. 10 spent)
-                        try {
-                                loyaltyService.earnPoints(order.getUserId(), orderId, order.getTotalAmount());
-                        } catch (Exception e) {
-                                // Don't let loyalty failure affect payment processing
-                                org.slf4j.LoggerFactory.getLogger(OrderService.class)
-                                                .error("Failed to award loyalty points: {}", e.getMessage());
-                        }
-                }
-
-                Order savedOrder = orderRepository.save(order);
-
-                // Send order confirmation email after successful payment
-                if ("succeeded".equals(status)) {
-                        try {
-                                emailService.sendOrderConfirmationEmail(savedOrder);
-                        } catch (Exception e) {
-                                // Don't let email failure affect payment processing
-                                org.slf4j.LoggerFactory.getLogger(OrderService.class)
-                                                .error("Failed to send order confirmation email: {}", e.getMessage());
-                        }
-                }
+        if (from == SellerSubOrder.SubOrderStatus.CONFIRMED && !validFromConfirmed.contains(to)) {
+            throw new InvalidOrderTransitionException("CONFIRMED sub-order can only move to PROCESSING or CANCELLED.");
         }
-
-        private OrderResponse convertToResponse(Order order) {
-                List<OrderResponse.OrderItemDTO> itemDTOs = order.getOrderItems().stream()
-                                .map(item -> new OrderResponse.OrderItemDTO(
-                                                item.getMenuItemId(),
-                                                item.getName(),
-                                                item.getPrice(),
-                                                item.getQuantity(),
-                                                item.getCanteenId(),
-                                                item.getCanteenName(),
-                                                item.getImageUrl()))
-                                .collect(Collectors.toList());
-
-                return new OrderResponse(
-                                order.getId(),
-                                order.getUserId(),
-                                itemDTOs,
-                                order.getCustomerName(),
-                                order.getCustomerEmail(),
-                                order.getCustomerPhone(),
-                                order.getPickupDate(),
-                                order.getPickupTime(),
-                                order.getTotalAmount(),
-                                order.getPaymentStatus(),
-                                order.getStripePaymentIntentId(),
-                                order.getQrCodeBase64(),
-                                order.getOrderStatus() != null ? order.getOrderStatus().name() : "PENDING",
-                                order.getOrderType() != null ? order.getOrderType().name() : "LATER",
-                                order.getHasReview(),
-                                order.getPreparedAt(),
-                                order.getReadyAt(),
-                                order.getCompletedAt(),
-                                order.getCreatedAt(),
-                                order.getUpdatedAt());
+        if (from == SellerSubOrder.SubOrderStatus.PROCESSING && !chain.contains(to)) {
+            throw new InvalidOrderTransitionException("PROCESSING sub-order can only move to SHIPPED.");
         }
-
-        // Convert order to response, filtering items for a specific canteen
-        private OrderResponse convertToResponseForCanteen(Order order, String canteenId) {
-                // Filter order items to only include items from this canteen
-                List<OrderResponse.OrderItemDTO> itemDTOs = order.getOrderItems().stream()
-                                .filter(item -> item.getCanteenId() != null && item.getCanteenId().equals(canteenId))
-                                .map(item -> new OrderResponse.OrderItemDTO(
-                                                item.getMenuItemId(),
-                                                item.getName(),
-                                                item.getPrice(),
-                                                item.getQuantity(),
-                                                item.getCanteenId(),
-                                                item.getCanteenName(),
-                                                item.getImageUrl()))
-                                .collect(Collectors.toList());
-
-                // Calculate total amount for this canteen's items only
-                double canteenTotal = itemDTOs.stream()
-                                .mapToDouble(item -> item.getPrice() * item.getQuantity())
-                                .sum();
-
-                return new OrderResponse(
-                                order.getId(),
-                                order.getUserId(),
-                                itemDTOs,
-                                order.getCustomerName(),
-                                order.getCustomerEmail(),
-                                order.getCustomerPhone(),
-                                order.getPickupDate(),
-                                order.getPickupTime(),
-                                canteenTotal, // Use canteen-specific total instead of order total
-                                order.getPaymentStatus(),
-                                order.getStripePaymentIntentId(),
-                                order.getQrCodeBase64(),
-                                order.getOrderStatus() != null ? order.getOrderStatus().name() : "PENDING",
-                                order.getOrderType() != null ? order.getOrderType().name() : "LATER",
-                                order.getHasReview(),
-                                order.getPreparedAt(),
-                                order.getReadyAt(),
-                                order.getCompletedAt(),
-                                order.getCreatedAt(),
-                                order.getUpdatedAt());
+        if (from == SellerSubOrder.SubOrderStatus.SHIPPED
+                && to != SellerSubOrder.SubOrderStatus.OUT_FOR_DELIVERY) {
+            throw new InvalidOrderTransitionException("SHIPPED sub-order can only move to OUT_FOR_DELIVERY.");
         }
-
-        public OrderResponse updateOrderStatus(String orderId, String newStatus, String canteenId) {
-                Order order = orderRepository.findById(orderId)
-                                .orElseThrow(() -> new RuntimeException("Order not found"));
-
-                // Verify that the order belongs to this canteen
-                boolean belongsToCanteen = order.getOrderItems().stream()
-                                .anyMatch(item -> item.getCanteenId() != null && item.getCanteenId().equals(canteenId));
-
-                if (!belongsToCanteen) {
-                        throw new RuntimeException("Unauthorized: Order does not belong to this canteen");
-                }
-
-                // Verify that payment has been completed
-                if (!"succeeded".equals(order.getPaymentStatus())) {
-                        throw new RuntimeException(
-                                        "Cannot update order status: Payment not completed. Current payment status: "
-                                                        + order.getPaymentStatus());
-                }
-
-                Order.OrderStatus currentStatus = order.getOrderStatus();
-                Order.OrderStatus targetStatus = Order.OrderStatus.valueOf(newStatus);
-
-                // Validate status transition (can only move forward)
-                if (!isValidStatusTransition(currentStatus, targetStatus)) {
-                        throw new RuntimeException(
-                                        "Invalid status transition from " + currentStatus + " to " + targetStatus);
-                }
-
-                // Record status change in history
-                Order.StatusChange statusChange = new Order.StatusChange(
-                                currentStatus,
-                                targetStatus,
-                                java.time.LocalDateTime.now(),
-                                canteenId);
-                order.getStatusHistory().add(statusChange);
-
-                // Update status and timestamps
-                order.setOrderStatus(targetStatus);
-                switch (targetStatus) {
-                        case PREPARING:
-                                order.setPreparedAt(java.time.LocalDateTime.now());
-                                break;
-                        case READY:
-                                order.setReadyAt(java.time.LocalDateTime.now());
-                                break;
-                        case COMPLETED:
-                                order.setCompletedAt(java.time.LocalDateTime.now());
-                                break;
-                        default:
-                                break;
-                }
-
-                Order updatedOrder = orderRepository.save(order);
-
-                // Send push notification about status change
-                try {
-                        pushNotificationService.sendOrderStatusNotification(updatedOrder, targetStatus.name());
-                } catch (Exception e) {
-                        // Don't let notification failure affect order processing
-                        org.slf4j.LoggerFactory.getLogger(OrderService.class)
-                                        .error("Failed to send push notification: {}", e.getMessage());
-                }
-
-                return convertToResponse(updatedOrder);
+        if (from == SellerSubOrder.SubOrderStatus.OUT_FOR_DELIVERY
+                && to != SellerSubOrder.SubOrderStatus.DELIVERED) {
+            throw new InvalidOrderTransitionException("OUT_FOR_DELIVERY sub-order can only move to DELIVERED.");
         }
-
-        private boolean isValidStatusTransition(Order.OrderStatus current, Order.OrderStatus target) {
-                // Define valid transitions (can only move forward)
-                if (current == target) {
-                        return false; // No point in updating to same status
-                }
-
-                switch (current) {
-                        case PENDING:
-                                return target == Order.OrderStatus.PREPARING;
-                        case PREPARING:
-                                return target == Order.OrderStatus.READY;
-                        case READY:
-                                return target == Order.OrderStatus.COMPLETED;
-                        case COMPLETED:
-                                return false; // Cannot transition from completed
-                        default:
-                                return false;
-                }
+        if (from == SellerSubOrder.SubOrderStatus.CANCELLED || from == SellerSubOrder.SubOrderStatus.REJECTED
+                || from == SellerSubOrder.SubOrderStatus.DELIVERED || from == SellerSubOrder.SubOrderStatus.FAILED) {
+            throw new InvalidOrderTransitionException("Sub-order in status " + from + " is terminal and cannot change.");
         }
+    }
 
+    private void restoreStockForItems(List<OrderItem> items) {
+        for (OrderItem item : items) {
+            productRepository.restoreStock(item.getProductId(), item.getQuantity());
+        }
+    }
+
+    private void requireBuyer(Long buyerId) {
+        if (!userRepository.existsById(buyerId)
+                || userRepository.findById(buyerId).map(u -> u.getRole() == User.Role.BUYER).orElse(false) == false) {
+            throw new UnauthorizedAccessException("User " + buyerId + " is not a buyer.");
+        }
+    }
+
+    private void requireSeller(Long sellerId) {
+        if (!userRepository.existsById(sellerId)
+                || userRepository.findById(sellerId).map(u -> u.getRole() == User.Role.SELLER).orElse(false) == false) {
+            throw new UnauthorizedAccessException("User " + sellerId + " is not a seller.");
+        }
+    }
+
+    /* ---------------------------------------------------------------- */
+
+    private OrderDTO toDto(Order order) {
+        OrderDTO dto = new OrderDTO();
+        dto.setOrderId(order.getOrderId());
+        dto.setOrderNumber(order.getOrderNumber());
+        dto.setBuyerId(order.getBuyerId());
+        dto.setDeliveryAddressId(order.getDeliveryAddressId());
+        dto.setTotalAmount(order.getTotalAmount());
+        dto.setOrderStatus(order.getOrderStatus().name());
+        dto.setPaymentStatus(order.getPaymentStatus().name());
+        dto.setCreatedAt(order.getCreatedAt());
+        dto.setSubOrders(order.getSubOrders().stream().map(this::toSubOrderDto).toList());
+        dto.setCancellable(order.getOrderStatus() == Order.OrderStatus.PENDING
+                || order.getOrderStatus() == Order.OrderStatus.CONFIRMED);
+        return dto;
+    }
+
+    private SellerSubOrderDTO toSubOrderDto(SellerSubOrder sub) {
+        SellerSubOrderDTO dto = new SellerSubOrderDTO();
+        dto.setSubOrderId(sub.getSubOrderId());
+        dto.setSellerId(sub.getSellerId());
+        dto.setSellerName(userRepository.findById(sub.getSellerId())
+                .map(User::getFullName)
+                .orElse("Seller #" + sub.getSellerId()));
+        dto.setTotalAmount(sub.getTotalAmount());
+        dto.setSubOrderStatus(sub.getSubOrderStatus().name());
+        dto.setCreatedAt(sub.getCreatedAt());
+        dto.setItems(sub.getItems().stream().map(this::toItemDto).toList());
+        return dto;
+    }
+
+    private OrderItemDTO toItemDto(OrderItem item) {
+        OrderItemDTO dto = new OrderItemDTO();
+        dto.setOrderItemId(item.getOrderItemId());
+        dto.setProductId(item.getProductId());
+        dto.setProductName(productRepository.findById(item.getProductId())
+                .map(Product::getProductName)
+                .orElse("Product #" + item.getProductId()));
+        dto.setSellerId(item.getSellerId());
+        dto.setQuantity(item.getQuantity());
+        dto.setUnitPrice(item.getUnitPrice());
+        dto.setSubtotal(item.getSubtotal());
+        dto.setItemStatus(item.getItemStatus().name());
+        dto.setCreatedAt(item.getCreatedAt());
+        return dto;
+    }
 }

@@ -1,116 +1,154 @@
 package com.campuseats.service;
 
-import com.campuseats.model.Cart;
-import com.campuseats.model.CartItem;
-import com.campuseats.model.MenuItem;
-import com.campuseats.model.Canteen;
+import com.campuseats.dto.CartDTO;
+import com.campuseats.dto.CartItemDTO;
+import com.campuseats.entity.Cart;
+import com.campuseats.entity.CartItem;
+import com.campuseats.entity.Product;
+import com.campuseats.entity.User;
+import com.campuseats.exception.InsufficientStockException;
+import com.campuseats.exception.ResourceNotFoundException;
+import com.campuseats.exception.UnauthorizedAccessException;
+import com.campuseats.repository.CartItemRepository;
 import com.campuseats.repository.CartRepository;
-import com.campuseats.repository.MenuItemRepository;
-import com.campuseats.repository.CanteenRepository;
+import com.campuseats.repository.ProductRepository;
+import com.campuseats.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Optional;
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 public class CartService {
 
     private final CartRepository cartRepository;
-    private final MenuItemRepository menuItemRepository;
-    private final CanteenRepository canteenRepository;
+    private final CartItemRepository cartItemRepository;
+    private final ProductRepository productRepository;
+    private final UserRepository userRepository;
 
-    public Cart getCartByUserId(String userId) {
-        return cartRepository.findByUserId(userId)
+    @Transactional
+    public CartDTO addItem(Long buyerId, Long productId, Integer quantity) {
+        requireBuyer(buyerId);
+        Product product = productRepository.findById(productId)
+                .orElseThrow(() -> new ResourceNotFoundException("Product " + productId + " not found"));
+        if (product.getProductStatus() != Product.ProductStatus.ACTIVE) {
+            throw new InsufficientStockException(product.getProductName(), 0, 0);
+        }
+
+        Cart cart = cartRepository.findByBuyerId(buyerId)
+                .map(c -> {
+                    c.setUpdatedAt(LocalDateTime.now());
+                    return c;
+                })
                 .orElseGet(() -> {
-                    Cart newCart = new Cart();
-                    newCart.setUserId(userId);
+                    Cart newCart = Cart.builder().buyerId(buyerId).build();
                     return cartRepository.save(newCart);
                 });
-    }
 
-    public Cart addItemToCart(String userId, String menuItemId, Integer quantity) {
-        if (userId == null || menuItemId == null)
-            throw new IllegalArgumentException("User ID and Menu Item ID must not be null");
-        Cart cart = getCartByUserId(userId);
-
-        // Fetch menu item details
-        MenuItem menuItem = menuItemRepository.findById(menuItemId)
-                .orElseThrow(() -> new RuntimeException("Menu item not found"));
-
-        // Fetch canteen details
-        String canteenName = "Campus Canteen";
-        String canteenId = menuItem.getCanteenId();
-        if (canteenId != null) {
-            Optional<Canteen> canteen = canteenRepository.findById(canteenId);
-            if (canteen.isPresent()) {
-                canteenName = canteen.get().getCanteenName();
-            }
-        }
-
-        // Check if item already exists in cart
-        Optional<CartItem> existingItem = cart.getItems().stream()
-                .filter(item -> item.getMenuItemId().equals(menuItemId))
-                .findFirst();
-
-        if (existingItem.isPresent()) {
-            // Update quantity
-            existingItem.get().setQuantity(existingItem.get().getQuantity() + quantity);
+        CartItem existing = cartItemRepository.findByCartIdAndProductId(cart.getCartId(), productId).orElse(null);
+        if (existing != null) {
+            existing.setQuantity(existing.getQuantity() + quantity);
+            cartItemRepository.save(existing);
         } else {
-            // Add new item
-            CartItem cartItem = new CartItem();
-            cartItem.setMenuItemId(menuItemId);
-            cartItem.setName(menuItem.getName());
-            cartItem.setPrice(menuItem.getPrice());
-            cartItem.setQuantity(quantity);
-            cartItem.setImageUrl(menuItem.getImageUrl());
-            cartItem.setCanteenId(menuItem.getCanteenId());
-            cartItem.setCanteenName(canteenName);
-            cartItem.setCategory(menuItem.getCategory());
-            cartItem.setVegetarian(menuItem.isVegetarian());
-
-            cart.getItems().add(cartItem);
+            CartItem item = CartItem.builder()
+                    .cartId(cart.getCartId())
+                    .productId(productId)
+                    .quantity(quantity)
+                    .build();
+            cartItemRepository.save(item);
         }
-
-        return cartRepository.save(cart);
+        return getValidatedCart(buyerId);
     }
 
-    public Cart updateCartItemQuantity(String userId, String menuItemId, Integer quantity) {
-        if (userId == null || menuItemId == null)
-            throw new IllegalArgumentException("User ID and Menu Item ID must not be null");
-        Cart cart = getCartByUserId(userId);
-
-        CartItem cartItem = cart.getItems().stream()
-                .filter(item -> menuItemId.equals(item.getMenuItemId()))
-                .findFirst()
-                .orElseThrow(() -> new RuntimeException("Item not found in cart"));
-
-        if (quantity <= 0) {
-            cart.getItems().remove(cartItem);
-        } else {
-            cartItem.setQuantity(quantity);
+    @Transactional
+    public CartDTO updateItem(Long buyerId, Long cartItemId, Integer quantity) {
+        requireBuyer(buyerId);
+        CartItem item = cartItemRepository.findById(cartItemId)
+                .orElseThrow(() -> new ResourceNotFoundException("Cart item " + cartItemId + " not found"));
+        Cart cart = cartRepository.findById(item.getCartId())
+                .orElseThrow(() -> new ResourceNotFoundException("Cart not found"));
+        if (!cart.getBuyerId().equals(buyerId)) {
+            throw new UnauthorizedAccessException("Cart item does not belong to buyer " + buyerId);
         }
-
-        return cartRepository.save(cart);
+        item.setQuantity(quantity);
+        cartItemRepository.save(item);
+        return getValidatedCart(buyerId);
     }
 
-    public Cart removeItemFromCart(String userId, String menuItemId) {
-        Cart cart = getCartByUserId(userId);
-
-        cart.getItems().removeIf(item -> item.getMenuItemId().equals(menuItemId));
-
-        return cartRepository.save(cart);
+    @Transactional
+    public CartDTO removeItem(Long buyerId, Long cartItemId) {
+        requireBuyer(buyerId);
+        CartItem item = cartItemRepository.findById(cartItemId)
+                .orElseThrow(() -> new ResourceNotFoundException("Cart item " + cartItemId + " not found"));
+        Cart cart = cartRepository.findById(item.getCartId())
+                .orElseThrow(() -> new ResourceNotFoundException("Cart not found"));
+        if (!cart.getBuyerId().equals(buyerId)) {
+            throw new UnauthorizedAccessException("Cart item does not belong to buyer " + buyerId);
+        }
+        cartItemRepository.delete(item);
+        return getValidatedCart(buyerId);
     }
 
-    public void clearCart(String userId) {
-        Cart cart = getCartByUserId(userId);
-        cart.getItems().clear();
-        cartRepository.save(cart);
+    @Transactional(readOnly = true)
+    public CartDTO getValidatedCart(Long buyerId) {
+        requireBuyer(buyerId);
+        Cart cart = cartRepository.findByBuyerId(buyerId).orElse(null);
+        if (cart == null) {
+            return new CartDTO();
+        }
+        List<CartItem> items = cartItemRepository.findByCartIdOrderByAddedAtAsc(cart.getCartId());
+        List<CartItemDTO> itemDTOs = items.stream()
+                .map(item -> {
+                    Product product = productRepository.findById(item.getProductId()).orElse(null);
+                    CartItemDTO dto = new CartItemDTO();
+                    dto.setCartItemId(item.getCartItemId());
+                    dto.setProductId(item.getProductId());
+                    dto.setQuantity(item.getQuantity());
+                    if (product != null) {
+                        dto.setProductName(product.getProductName());
+                        dto.setCategory(product.getCategory());
+                        dto.setImageUrl(product.getImageUrl());
+                        dto.setDbPrice(product.getPrice());
+                        dto.setDbAvailableQuantity(product.getAvailableQuantity());
+                        dto.setStockOk(product.getProductStatus() == Product.ProductStatus.ACTIVE
+                                && product.getAvailableQuantity() != null
+                                && product.getAvailableQuantity() >= item.getQuantity());
+                        dto.setPriceChanged(false);
+                    }
+                    dto.setSubtotal(
+                            (dto.getDbPrice() != null ? dto.getDbPrice() : BigDecimal.ZERO)
+                                    .multiply(BigDecimal.valueOf(item.getQuantity())));
+                    return dto;
+                })
+                .collect(Collectors.toList());
+        CartDTO dto = new CartDTO();
+        dto.setCartId(cart.getCartId());
+        dto.setBuyerId(buyerId);
+        dto.setItems(itemDTOs);
+        dto.setTotal(itemDTOs.stream()
+                .map(CartItemDTO::getSubtotal)
+                .reduce(BigDecimal.ZERO, BigDecimal::add));
+        dto.setHasStaleItems(itemDTOs.stream().anyMatch(i -> !i.isStockOk() || i.isPriceChanged()));
+        return dto;
     }
 
-    public Double calculateSubtotal(Cart cart) {
-        return cart.getItems().stream()
-                .mapToDouble(item -> item.getPrice() * item.getQuantity())
-                .sum();
+    @Transactional
+    public void clearCart(Long buyerId) {
+        requireBuyer(buyerId);
+        cartRepository.findByBuyerId(buyerId).ifPresent(cart ->
+                cartItemRepository.deleteAllByCartId(cart.getCartId()));
+    }
+
+    private void requireBuyer(Long buyerId) {
+        User user = userRepository.findById(buyerId)
+                .orElseThrow(() -> new ResourceNotFoundException("User " + buyerId + " not found"));
+        if (user.getRole() != User.Role.BUYER) {
+            throw new UnauthorizedAccessException("User " + buyerId + " is not a buyer.");
+        }
     }
 }

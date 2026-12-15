@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{fragments/layout :: head('Seller Orders')}"></head>
+<body class="bg-white text-gray-900 min-h-screen flex flex-col">
+<header th:replace="~{fragments/layout :: navbar}"></header>
+<div th:replace="~{fragments/layout :: alerts}"></div>
+
+<main class="max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1 space-y-6">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-gray-200">
+        <div>
+            <h1 class="text-2xl font-semibold text-gray-900">Order Fulfillment</h1>
+            <p class="text-sm text-gray-500 mt-1">Review incoming sub-orders and advance fulfillment status.</p>
+        </div>
+        <form th:action="@{/seller/orders}" method="get" class="flex items-center gap-2">
+            <select name="status" class="px-3 py-2 text-sm border border-gray-300 rounded-md bg-white">
+                <option value="ALL" th:selected="${selectedStatus == 'ALL'}">All Statuses</option>
+                <option value="PENDING" th:selected="${selectedStatus == 'PENDING'}">PENDING</option>
+                <option value="CONFIRMED" th:selected="${selectedStatus == 'CONFIRMED'}">CONFIRMED</option>
+                <option value="PROCESSING" th:selected="${selectedStatus == 'PROCESSING'}">PROCESSING</option>
+                <option value="SHIPPED" th:selected="${selectedStatus == 'SHIPPED'}">SHIPPED</option>
+                <option value="OUT_FOR_DELIVERY" th:selected="${selectedStatus == 'OUT_FOR_DELIVERY'}">OUT_FOR_DELIVERY</option>
+                <option value="DELIVERED" th:selected="${selectedStatus == 'DELIVERED'}">DELIVERED</option>
+                <option value="CANCELLED" th:selected="${selectedStatus == 'CANCELLED'}">CANCELLED</option>
+                <option value="REJECTED" th:selected="${selectedStatus == 'REJECTED'}">REJECTED</option>
+            </select>
+            <button type="submit" class="px-4 py-2 text-sm font-medium text-white bg-gray-900 rounded-md">Filter</button>
+        </form>
+    </div>
+
+    <div th:if="${#lists.isEmpty(orders)}" class="border border-gray-200 rounded-lg p-12 text-center bg-gray-50 text-sm text-gray-500">
+        No sub-orders found for this filter.
+    </div>
+
+    <div th:unless="${#lists.isEmpty(orders)}" class="space-y-4">
+        <div th:each="sub : ${orders}" class="border border-gray-200 rounded-lg bg-white overflow-hidden">
+            <div class="px-5 py-3.5 bg-gray-50 border-b border-gray-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <span class="font-semibold text-gray-900">Sub-Order #<span th:text="${sub.subOrderId}">1</span></span>
+                    <span class="ml-3 text-xs text-gray-500" th:text="${#temporals.format(sub.createdAt, 'yyyy-MM-dd HH:mm')}"></span>
+                </div>
+                <div class="flex items-center gap-3">
+                    <span class="text-xs px-2.5 py-0.5 rounded-full bg-white border border-gray-200 font-medium text-gray-900"
+                          th:text="${sub.subOrderStatus}">PENDING</span>
+                    <span class="text-sm font-semibold text-gray-900"
+                          th:text="'$' + ${#numbers.formatDecimal(sub.totalAmount, 1, 2)}">$0.00</span>
+                </div>
+            </div>
+
+            <div class="divide-y divide-gray-200">
+                <div th:each="item : ${sub.items}" class="px-5 py-3 flex items-center justify-between text-sm">
+                    <div>
+                        <p class="font-medium text-gray-900" th:text="${item.productName}">Product</p>
+                        <p class="text-xs text-gray-500">Qty: <span th:text="${item.quantity}">1</span></p>
+                    </div>
+                    <span class="font-medium text-gray-900" th:text="'$' + ${#numbers.formatDecimal(item.subtotal, 1, 2)}">$0.00</span>
+                </div>
+            </div>
+
+            <!-- Valid Status Transition Controls -->
+            <div class="px-5 py-3 bg-white border-t border-gray-200 flex flex-wrap items-center justify-end gap-2">
+                <th:block th:if="${sub.subOrderStatus == 'PENDING'}">
+                    <form th:action="@{/seller/orders/{id}/status(id=${sub.subOrderId})}" method="post" class="inline">
+                        <input type="hidden" name="status" value="CONFIRMED"/>
+                        <button type="submit" class="px-3 py-1.5 text-xs font-medium text-white bg-gray-900 hover:bg-gray-800 rounded-md">
+                            Confirm Order
+                        </button>
+                    </form>
+                    <form th:action="@{/seller/orders/{id}/status(id=${sub.subOrderId})}" method="post" class="inline">
+                        <input type="hidden" name="status" value="REJECTED"/>
+                        <button type="submit" class="px-3 py-1.5 text-xs font-medium text-red-700 border border-red-200 bg-red-50 hover:bg-red-100 rounded-md">
+                            Reject & Restore Stock
+                        </button>
+                    </form>
+                </th:block>
+
+                <th:block th:if="${sub.subOrderStatus == 'CONFIRMED'}">
+                    <form th:action="@{/seller/orders/{id}/status(id=${sub.subOrderId})}" method="post" class="inline">
+                        <input type="hidden" name="status" value="PROCESSING"/>
+                        <button type="submit" class="px-3 py-1.5 text-xs font-medium text-white bg-gray-900 hover:bg-gray-800 rounded-md">
+                            Start Processing
+                        </button>
+                    </form>
+                    <form th:action="@{/seller/orders/{id}/status(id=${sub.subOrderId})}" method="post" class="inline">
+                        <input type="hidden" name="status" value="CANCELLED"/>
+                        <button type="submit" class="px-3 py-1.5 text-xs font-medium text-red-700 border border-red-200 bg-red-50 hover:bg-red-100 rounded-md">
+                            Cancel
+                        </button>
+                    </form>
+                </th:block>
+
+                <form th:if="${sub.subOrderStatus == 'PROCESSING'}"
+                      th:action="@{/seller/orders/{id}/status(id=${sub.subOrderId})}" method="post" class="inline">
+                    <input type="hidden" name="status" value="SHIPPED"/>
+                    <button type="submit" class="px-3 py-1.5 text-xs font-medium text-white bg-gray-900 hover:bg-gray-800 rounded-md">
+                        Mark Shipped
+                    </button>
+                </form>
+
+                <form th:if="${sub.subOrderStatus == 'SHIPPED'}"
+                      th:action="@{/seller/orders/{id}/status(id=${sub.subOrderId})}" method="post" class="inline">
+                    <input type="hidden" name="status" value="OUT_FOR_DELIVERY"/>
+                    <button type="submit" class="px-3 py-1.5 text-xs font-medium text-white bg-gray-900 hover:bg-gray-800 rounded-md">
+                        Out for Delivery
+                    </button>
+                </form>
+
+                <form th:if="${sub.subOrderStatus == 'OUT_FOR_DELIVERY'}"
+                      th:action="@{/seller/orders/{id}/status(id=${sub.subOrderId})}" method="post" class="inline">
+                    <input type="hidden" name="status" value="DELIVERED"/>
+                    <button type="submit" class="px-3 py-1.5 text-xs font-medium text-white bg-gray-900 hover:bg-gray-800 rounded-md">
+                        Mark Delivered
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</main>
+
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

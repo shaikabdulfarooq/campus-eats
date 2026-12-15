@@ -1,110 +1,165 @@
 package com.campuseats.controller;
 
-import com.campuseats.dto.JwtResponse;
 import com.campuseats.dto.LoginRequest;
 import com.campuseats.dto.SignupRequest;
-import com.campuseats.model.User;
+import com.campuseats.entity.User;
 import com.campuseats.repository.UserRepository;
-import com.campuseats.security.JwtTokenProvider;
+import com.campuseats.security.CustomUserDetailsService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
-import java.util.HashSet;
-import java.util.Set;
-
-@RestController
-@RequestMapping("/api/auth")
+@Controller
+@RequestMapping("/auth")
 @RequiredArgsConstructor
 public class AuthController {
 
     private final AuthenticationManager authenticationManager;
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
-    private final JwtTokenProvider tokenProvider;
 
-    @PostMapping("/login")
-    public ResponseEntity<?> authenticateUser(@Valid @RequestBody LoginRequest loginRequest) {
-        Authentication authentication = authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(
-                        loginRequest.getUsername(),
-                        loginRequest.getPassword()));
-
-        SecurityContextHolder.getContext().setAuthentication(authentication);
-        String jwt = tokenProvider.generateToken(authentication);
-
-        User user = userRepository.findByUsername(loginRequest.getUsername())
-                .orElseThrow(() -> new RuntimeException("User not found"));
-
-        return ResponseEntity.ok(new JwtResponse(
-                jwt,
-                user.getUsername(),
-                user.getEmail(),
-                user.getFirstName(),
-                user.getPhoneNumber(),
-                user.getProfilePhotoUrl(),
-                user.getCreatedAt() != null ? user.getCreatedAt().toString() : null));
+    @GetMapping("/login")
+    public String login(@RequestParam(required = false) String role,
+                        @RequestParam(required = false) String error,
+                        @RequestParam(required = false) String logout,
+                        Model model) {
+        model.addAttribute("role", role != null ? role : "buyer");
+        model.addAttribute("error", error != null);
+        model.addAttribute("logout", logout != null);
+        return "auth/login";
     }
 
-    @PostMapping("/refresh")
-    public ResponseEntity<?> refreshToken(@RequestHeader("Authorization") String authHeader) {
+    @GetMapping("/buyer/login")
+    public String buyerLogin(Model model) {
+        model.addAttribute("role", "buyer");
+        return "auth/login";
+    }
+
+    @GetMapping("/seller/login")
+    public String sellerLogin(Model model) {
+        model.addAttribute("role", "seller");
+        return "auth/login";
+    }
+
+    @GetMapping("/admin/login")
+    public String adminLogin(Model model) {
+        model.addAttribute("role", "admin");
+        return "auth/login";
+    }
+
+    @PostMapping("/buyer/login")
+    public String buyerLogin(@Valid LoginRequest loginRequest, HttpServletRequest request,
+                             RedirectAttributes redirectAttributes) {
+        return authenticateAndRedirect(loginRequest, User.Role.BUYER, request, redirectAttributes);
+    }
+
+    @PostMapping("/seller/login")
+    public String sellerLogin(@Valid LoginRequest loginRequest, HttpServletRequest request,
+                              RedirectAttributes redirectAttributes) {
+        return authenticateAndRedirect(loginRequest, User.Role.SELLER, request, redirectAttributes);
+    }
+
+    @PostMapping("/admin/login")
+    public String adminLogin(@Valid LoginRequest loginRequest, HttpServletRequest request,
+                             RedirectAttributes redirectAttributes) {
+        return authenticateAndRedirect(loginRequest, User.Role.ADMIN, request, redirectAttributes);
+    }
+
+    private String authenticateAndRedirect(LoginRequest loginRequest, User.Role expectedRole,
+                                           HttpServletRequest request, RedirectAttributes redirectAttributes) {
         try {
-            if (authHeader == null || !authHeader.startsWith("Bearer ")) {
-                return ResponseEntity.badRequest().body("Missing or invalid Authorization header");
+            Authentication authentication = authenticationManager.authenticate(
+                    new UsernamePasswordAuthenticationToken(loginRequest.getEmail(), loginRequest.getPassword()));
+            User.Role actualRole = User.Role.valueOf(authentication.getAuthorities().stream()
+                    .map(a -> a.getAuthority().replace("ROLE_", ""))
+                    .findFirst()
+                    .orElse(""));
+            if (actualRole != expectedRole) {
+                redirectAttributes.addFlashAttribute("error",
+                        "This login page is for " + expectedRole.name().toLowerCase() + " accounts only.");
+                return "redirect:/auth/login?role=" + expectedRole.name().toLowerCase();
             }
-            String expiredToken = authHeader.substring(7);
-            String username = tokenProvider.getUsernameFromExpiredToken(expiredToken);
-
-            User user = userRepository.findByUsername(username)
-                    .orElseThrow(() -> new RuntimeException("User not found"));
-
-            String newToken = tokenProvider.generateTokenFromUsername(username);
-
-            return ResponseEntity.ok(new JwtResponse(
-                    newToken,
-                    user.getUsername(),
-                    user.getEmail(),
-                    user.getFirstName(),
-                    user.getPhoneNumber(),
-                    user.getProfilePhotoUrl(),
-                    user.getCreatedAt() != null ? user.getCreatedAt().toString() : null));
-        } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Token refresh failed");
+            SecurityContextHolder.getContext().setAuthentication(authentication);
+            request.getSession(true).setAttribute(
+                    HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY,
+                    SecurityContextHolder.getContext());
+        } catch (Exception ex) {
+            redirectAttributes.addFlashAttribute("error", "Invalid email or password.");
+            redirectAttributes.addFlashAttribute("email", loginRequest.getEmail());
+            return "redirect:/auth/login?role=" + expectedRole.name().toLowerCase() + "&error=true";
         }
+        return switch (expectedRole) {
+            case BUYER -> "redirect:/buyer/dashboard";
+            case SELLER -> "redirect:/seller/dashboard";
+            default -> "redirect:/admin/dashboard";
+        };
     }
 
-    @PostMapping("/signup")
-    public ResponseEntity<?> registerUser(@Valid @RequestBody SignupRequest signupRequest) {
-        if (userRepository.existsByUsername(signupRequest.getUsername())) {
-            return ResponseEntity.badRequest().body("Error: Username is already taken!");
+    @GetMapping("/buyer/register")
+    public String buyerRegister(Model model) {
+        model.addAttribute("role", "buyer");
+        model.addAttribute("signup", new SignupRequest());
+        return "auth/register";
+    }
+
+    @GetMapping("/seller/register")
+    public String sellerRegister(Model model) {
+        model.addAttribute("role", "seller");
+        model.addAttribute("signup", new SignupRequest());
+        return "auth/register";
+    }
+
+    @PostMapping("/buyer/register")
+    public String buyerRegister(@Valid SignupRequest signup, BindingResult bindingResult,
+                                RedirectAttributes redirectAttributes, Model model) {
+        return register(signup, User.Role.BUYER, bindingResult, redirectAttributes, model);
+    }
+
+    @PostMapping("/seller/register")
+    public String sellerRegister(@Valid SignupRequest signup, BindingResult bindingResult,
+                                 RedirectAttributes redirectAttributes, Model model) {
+        return register(signup, User.Role.SELLER, bindingResult, redirectAttributes, model);
+    }
+
+    private String register(SignupRequest signup, User.Role role, BindingResult bindingResult,
+                            RedirectAttributes redirectAttributes, Model model) {
+        if (bindingResult.hasErrors()) {
+            model.addAttribute("role", role.name().toLowerCase());
+            model.addAttribute("signup", signup);
+            return "auth/register";
         }
-
-        if (userRepository.existsByEmail(signupRequest.getEmail())) {
-            return ResponseEntity.badRequest().body("Error: Email is already in use!");
+        if (userRepository.existsByEmail(signup.getEmail())) {
+            model.addAttribute("role", role.name().toLowerCase());
+            model.addAttribute("signup", signup);
+            model.addAttribute("error", "Email is already registered.");
+            return "auth/register";
         }
-
-        User user = new User();
-        user.setFirstName(signupRequest.getFirstName());
-        user.setLastName(signupRequest.getLastName());
-        user.setUsername(signupRequest.getUsername());
-        user.setEmail(signupRequest.getEmail());
-        user.setPassword(passwordEncoder.encode(signupRequest.getPassword()));
-        user.setPhoneNumber(signupRequest.getPhoneNumber());
-        user.setAddress(signupRequest.getAddress());
-
-        Set<String> roles = new HashSet<>();
-        roles.add("USER");
-        user.setRoles(roles);
-
+        User user = User.builder()
+                .fullName(signup.getFullName())
+                .email(signup.getEmail())
+                .passwordHash(passwordEncoder.encode(signup.getPassword()))
+                .phoneNumber(signup.getPhoneNumber())
+                .role(role)
+                .accountStatus(User.AccountStatus.ACTIVE)
+                .build();
         userRepository.save(user);
-
-        return ResponseEntity.status(HttpStatus.CREATED).body("User registered successfully!");
+        redirectAttributes.addFlashAttribute("message",
+                "Registration successful. Please log in as " + role.name().toLowerCase() + ".");
+        return "redirect:/auth/login?role=" + role.name().toLowerCase();
     }
 }

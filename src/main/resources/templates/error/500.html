@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{fragments/layout :: head('Error')}"></head>
+<body class="bg-white text-gray-900 min-h-screen flex flex-col">
+<header th:replace="~{fragments/layout :: navbar}"></header>
+<main class="flex-1 flex items-center justify-center px-4 py-16">
+    <div class="max-w-md w-full border border-gray-200 rounded-lg p-8 text-center bg-white">
+        <p class="text-xs font-semibold uppercase tracking-wider text-gray-500"
+           th:text="(${status} ?: 500) + ' · ' + (${error} ?: 'Error')">500 · Error</p>
+        <h1 class="text-2xl font-semibold text-gray-900 mt-2" th:text="${error} ?: 'Something went wrong'">Something went wrong</h1>
+        <p class="text-sm text-gray-500 mt-2" th:text="${message} ?: 'An unexpected error occurred.'"></p>
+        <a th:href="@{/}" class="mt-6 inline-block px-4 py-2 text-sm font-medium text-white bg-gray-900 rounded-md">
+            Return Home
+        </a>
+    </div>
+</main>
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

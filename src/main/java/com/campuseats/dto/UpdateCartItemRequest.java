@@ -1,12 +1,14 @@
 package com.campuseats.dto;
 
-import lombok.AllArgsConstructor;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 
-@Data
-@NoArgsConstructor
-@AllArgsConstructor
 public class UpdateCartItemRequest {
+
+    @NotNull
+    @Positive
     private Integer quantity;
+
+    public Integer getQuantity() { return quantity; }
+    public void setQuantity(Integer quantity) { this.quantity = quantity; }
 }

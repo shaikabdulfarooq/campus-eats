@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{fragments/layout :: head('Checkout')}"></head>
+<body class="bg-white text-gray-900 min-h-screen flex flex-col">
+<header th:replace="~{fragments/layout :: navbar}"></header>
+<div th:replace="~{fragments/layout :: alerts}"></div>
+
+<main class="max-w-5xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1">
+    <div class="pb-6 border-b border-gray-200">
+        <h1 class="text-2xl font-semibold text-gray-900">Checkout</h1>
+        <p class="text-sm text-gray-500 mt-1">Select a delivery address and payment method to place your order atomically.</p>
+    </div>
+
+    <form th:action="@{/buyer/checkout}" method="post" class="mt-8 grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
+        <div class="lg:col-span-2 space-y-6">
+            <!-- Delivery Address -->
+            <section class="border border-gray-200 rounded-lg p-6 bg-white space-y-4">
+                <h2 class="text-base font-semibold text-gray-900">1. Delivery Address</h2>
+
+                <div th:unless="${#lists.isEmpty(addresses)}" class="space-y-2.5">
+                    <label th:each="addr : ${addresses}"
+                           class="flex items-start gap-3 p-3.5 border border-gray-200 rounded-md cursor-pointer hover:bg-gray-50">
+                        <input type="radio" name="deliveryAddressId" th:value="${addr.addressId}"
+                               th:checked="${addr.isDefault}" class="mt-1"/>
+                        <div class="text-sm">
+                            <p class="font-medium text-gray-900" th:text="${addr.fullAddress}">123 Campus Way</p>
+                            <p class="text-gray-500">
+                                <span th:text="${addr.city}">City</span>
+                                <span th:if="${addr.state != null}" th:text="', ' + ${addr.state}"></span>
+                                <span th:if="${addr.postalCode != null}" th:text="' ' + ${addr.postalCode}"></span>
+                            </p>
+                        </div>
+                    </label>
+                </div>
+
+                <div class="pt-3 border-t border-gray-100">
+                    <p class="text-xs font-medium uppercase tracking-wider text-gray-500 mb-3"
+                       th:text="${#lists.isEmpty(addresses)} ? 'Enter Delivery Address' : 'Or enter a new address'">
+                        Enter Delivery Address
+                    </p>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div class="sm:col-span-2">
+                            <input type="text" name="fullAddress" placeholder="Street / Dorm / Building & Room"
+                                   th:required="${#lists.isEmpty(addresses)}"
+                                   class="w-full px-3 py-2 text-sm border border-gray-300 rounded-md focus:outline-none focus:border-gray-900"/>
+                        </div>
+                        <input type="text" name="city" placeholder="City" th:required="${#lists.isEmpty(addresses)}"
+                               class="px-3 py-2 text-sm border border-gray-300 rounded-md focus:outline-none focus:border-gray-900"/>
+                        <input type="text" name="state" placeholder="State / Province"
+                               class="px-3 py-2 text-sm border border-gray-300 rounded-md focus:outline-none focus:border-gray-900"/>
+                        <input type="text" name="postalCode" placeholder="Postal Code"
+                               class="px-3 py-2 text-sm border border-gray-300 rounded-md focus:outline-none focus:border-gray-900"/>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Payment Method -->
+            <section class="border border-gray-200 rounded-lg p-6 bg-white space-y-3">
+                <h2 class="text-base font-semibold text-gray-900">2. Payment Method</h2>
+                <label class="flex items-center gap-3 p-3.5 border border-gray-200 rounded-md cursor-pointer hover:bg-gray-50">
+                    <input type="radio" name="paymentMethod" value="COD" checked/>
+                    <div class="text-sm">
+                        <p class="font-medium text-gray-900">Cash on Delivery (COD)</p>
+                        <p class="text-gray-500">Pay upon campus delivery.</p>
+                    </div>
+                </label>
+                <label class="flex items-center gap-3 p-3.5 border border-gray-200 rounded-md cursor-pointer hover:bg-gray-50">
+                    <input type="radio" name="paymentMethod" value="ONLINE_PENDING"/>
+                    <div class="text-sm">
+                        <p class="font-medium text-gray-900">Online Payment (Pay Later / Gateway Hook)</p>
+                        <p class="text-gray-500">Creates a pending online payment record for verification.</p>
+                    </div>
+                </label>
+            </section>
+        </div>
+
+        <!-- Order Summary -->
+        <aside class="border border-gray-200 rounded-lg p-6 bg-gray-50 space-y-4">
+            <h2 class="text-base font-semibold text-gray-900">Order Summary</h2>
+            <div class="divide-y divide-gray-200 text-sm">
+                <div th:each="item : ${cart.items}" class="py-2.5 flex justify-between gap-2">
+                    <div>
+                        <p class="font-medium text-gray-900" th:text="${item.productName}">Item</p>
+                        <p class="text-xs text-gray-500">Qty: <span th:text="${item.quantity}">1</span></p>
+                    </div>
+                    <span class="font-medium text-gray-900"
+                          th:text="'$' + ${#numbers.formatDecimal(item.subtotal, 1, 2)}">$0.00</span>
+                </div>
+            </div>
+            <div class="pt-3 border-t border-gray-200 flex justify-between text-base font-semibold text-gray-900">
+                <span>Total</span>
+                <span th:text="'$' + ${#numbers.formatDecimal(cart.total, 1, 2)}">$0.00</span>
+            </div>
+            <button type="submit"
+                    th:disabled="${cart.hasStaleItems}"
+                    class="w-full py-2.5 px-4 text-sm font-medium text-white bg-gray-900 hover:bg-gray-800 rounded-md disabled:opacity-50">
+                Place Order
+            </button>
+        </aside>
+    </form>
+</main>
+
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

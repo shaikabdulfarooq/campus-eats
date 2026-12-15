@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{fragments/layout :: head('Order Details')}"></head>
+<body class="bg-white text-gray-900 min-h-screen flex flex-col">
+<header th:replace="~{fragments/layout :: navbar}"></header>
+<div th:replace="~{fragments/layout :: alerts}"></div>
+
+<main class="max-w-5xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1 space-y-6">
+    <div>
+        <a th:href="@{/buyer/orders}" class="text-sm text-gray-500 hover:text-gray-900">&larr; Back to Orders</a>
+        <div class="mt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-gray-200">
+            <div>
+                <h1 class="text-2xl font-semibold text-gray-900">Order <span th:text="${order.orderNumber}">CE-001</span></h1>
+                <p class="text-sm text-gray-500 mt-1">
+                    Placed on <span th:text="${#temporals.format(order.createdAt, 'yyyy-MM-dd HH:mm')}"></span>
+                    · Payment: <span th:text="${order.paymentStatus}">PENDING</span>
+                </p>
+            </div>
+            <div class="flex items-center gap-3">
+                <span class="text-xs px-3 py-1 rounded-full bg-gray-100 border border-gray-200 font-medium text-gray-900"
+                      th:text="${order.orderStatus}">PENDING</span>
+                <form th:if="${order.cancellable}" th:action="@{/buyer/orders/{id}/cancel(id=${order.orderId})}" method="post">
+                    <button type="submit"
+                            class="px-3.5 py-1.5 text-xs font-medium text-red-700 border border-red-200 bg-red-50 hover:bg-red-100 rounded-md">
+                        Cancel Order
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Seller Sub-Orders -->
+    <div class="space-y-4">
+        <div th:each="sub : ${order.subOrders}" class="border border-gray-200 rounded-lg bg-white overflow-hidden">
+            <div class="px-5 py-3.5 bg-gray-50 border-b border-gray-200 flex items-center justify-between">
+                <div class="text-sm font-medium text-gray-900">
+                    Seller: <span th:text="${sub.sellerName}">Seller</span>
+                </div>
+                <div class="flex items-center gap-3">
+                    <span class="text-xs px-2.5 py-0.5 rounded-full bg-white border border-gray-200 font-medium text-gray-800"
+                          th:text="${sub.subOrderStatus}">PENDING</span>
+                    <span class="text-sm font-semibold text-gray-900"
+                          th:text="'$' + ${#numbers.formatDecimal(sub.totalAmount, 1, 2)}">$0.00</span>
+                </div>
+            </div>
+            <div class="divide-y divide-gray-200">
+                <div th:each="item : ${sub.items}" class="px-5 py-3 flex items-center justify-between text-sm">
+                    <div>
+                        <p class="font-medium text-gray-900" th:text="${item.productName}">Product</p>
+                        <p class="text-xs text-gray-500">
+                            Qty: <span th:text="${item.quantity}">1</span>
+                            × <span th:text="'$' + ${#numbers.formatDecimal(item.unitPrice, 1, 2)}">$0.00</span>
+                        </p>
+                    </div>
+                    <span class="font-medium text-gray-900"
+                          th:text="'$' + ${#numbers.formatDecimal(item.subtotal, 1, 2)}">$0.00</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="border border-gray-200 rounded-lg p-5 bg-gray-50 flex items-center justify-between">
+        <span class="text-base font-semibold text-gray-900">Grand Total</span>
+        <span class="text-xl font-semibold text-gray-900"
+              th:text="'$' + ${#numbers.formatDecimal(order.totalAmount, 1, 2)}">$0.00</span>
+    </div>
+</main>
+
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

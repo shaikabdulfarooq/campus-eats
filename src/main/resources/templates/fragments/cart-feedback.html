@@ -1,0 +1,9 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<body>
+<div th:fragment="addedToast" class="inline-flex items-center gap-2 text-xs font-medium text-gray-800 bg-gray-100 border border-gray-200 px-2.5 py-1.5 rounded-md">
+    <span>Added to cart</span>
+    <a th:href="@{/buyer/cart}" class="underline text-gray-900">View cart (<span th:text="${cartCount}">1</span>)</a>
+</div>
+</body>
+</html>
