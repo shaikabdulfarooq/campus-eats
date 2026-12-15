@@ -10,12 +10,12 @@
     <a th:href="@{/products}" class="text-sm text-gray-500 hover:text-gray-900">&larr; Back to Marketplace</a>
 
     <div class="mt-6 grid grid-cols-1 md:grid-cols-2 gap-10 items-start">
-        <div class="border border-gray-200 rounded-lg bg-gray-50 h-80 overflow-hidden flex items-center justify-center">
-            <img th:if="${product.imageUrl != null and !#strings.isEmpty(product.imageUrl)}"
-                 th:src="${product.imageUrl}" th:alt="${product.productName}"
-                 class="w-full h-full object-cover"/>
-            <span th:unless="${product.imageUrl != null and !#strings.isEmpty(product.imageUrl)}"
-                  class="text-xs text-gray-400 uppercase tracking-wider">No Image Available</span>
+        <div class="group aspect-[4/3] w-full overflow-hidden rounded-lg bg-slate-50 border border-slate-200/70">
+            <img th:src="${#strings.isEmpty(product.imageUrl) ? '/images/placeholder-food.svg' : product.imageUrl}"
+                 th:alt="${product.productName}"
+                 loading="lazy"
+                 onerror="this.onerror=null;this.src='/images/placeholder-food.svg';"
+                 class="object-cover w-full h-full transition-transform duration-300 group-hover:scale-105"/>
         </div>
 
         <div class="space-y-5">
@@ -24,7 +24,7 @@
                       th:text="${product.category ?: 'General'}">Category</span>
                 <h1 class="text-2xl font-semibold text-gray-900 mt-1" th:text="${product.productName}">Product Name</h1>
                 <p class="text-2xl font-semibold text-gray-900 mt-3"
-                   th:text="'$' + ${#numbers.formatDecimal(product.price, 1, 2)}">$0.00</p>
+                   th:text="'₹' + ${#numbers.formatDecimal(product.price, 1, 2)}">₹0.00</p>
             </div>
 
             <div class="text-sm text-gray-600 leading-relaxed" th:text="${product.description}">Description</div>

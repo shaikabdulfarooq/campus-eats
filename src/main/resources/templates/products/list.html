@@ -39,14 +39,14 @@
 
         <div th:unless="${products.empty}" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
             <div th:each="p : ${products.content}"
-                 class="border border-gray-200 rounded-lg bg-white flex flex-col overflow-hidden hover:border-gray-300 transition-colors">
-                <a th:href="@{/products/{id}(id=${p.productId})}" class="block bg-gray-50 h-44 overflow-hidden border-b border-gray-200">
-                    <img th:if="${p.imageUrl != null and !#strings.isEmpty(p.imageUrl)}"
-                         th:src="${p.imageUrl}" th:alt="${p.productName}"
-                         class="w-full h-full object-cover"/>
-                    <div th:unless="${p.imageUrl != null and !#strings.isEmpty(p.imageUrl)}"
-                         class="w-full h-full flex items-center justify-center text-xs text-gray-400 uppercase tracking-wider">
-                        No Image
+                 class="group border border-gray-200 rounded-lg bg-white flex flex-col overflow-hidden hover:border-gray-300 transition-colors">
+                <a th:href="@{/products/{id}(id=${p.productId})}" class="block p-2.5 pb-0">
+                    <div class="aspect-[4/3] w-full overflow-hidden rounded-lg bg-slate-50 border border-slate-200/70">
+                        <img th:src="${#strings.isEmpty(p.imageUrl) ? '/images/placeholder-food.svg' : p.imageUrl}"
+                             th:alt="${p.productName}"
+                             loading="lazy"
+                             onerror="this.onerror=null;this.src='/images/placeholder-food.svg';"
+                             class="object-cover w-full h-full transition-transform duration-300 group-hover:scale-105"/>
                     </div>
                 </a>
 
@@ -72,7 +72,7 @@
 
                     <div class="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between gap-2">
                         <span class="text-base font-semibold text-gray-900"
-                              th:text="'$' + ${#numbers.formatDecimal(p.price, 1, 2)}">$0.00</span>
+                              th:text="'₹' + ${#numbers.formatDecimal(p.price, 1, 2)}">₹0.00</span>
 
                         <div sec:authorize="hasRole('BUYER')" th:id="'cart-action-' + ${p.productId}">
                             <form hx-post="/buyer/cart/add"

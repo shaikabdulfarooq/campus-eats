@@ -30,16 +30,27 @@
 
         <div th:unless="${#lists.isEmpty(cart.items)}" class="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
             <div class="lg:col-span-2 border border-gray-200 rounded-lg divide-y divide-gray-200 bg-white">
-                <div th:each="item : ${cart.items}" class="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <div>
-                        <p class="font-medium text-gray-900" th:text="${item.productName}">Product</p>
-                        <p class="text-xs text-gray-500 mt-0.5">
-                            Unit price: <span th:text="'$' + ${#numbers.formatDecimal(item.dbPrice, 1, 2)}">$0.00</span>
-                            · Available: <span th:text="${item.dbAvailableQuantity}">0</span>
-                        </p>
-                        <p th:unless="${item.stockOk}" class="text-xs text-red-600 font-medium mt-1">
-                            Insufficient stock (requested <span th:text="${item.quantity}">1</span>, available <span th:text="${item.dbAvailableQuantity}">0</span>)
-                        </p>
+                <div th:each="item : ${cart.items}" class="group p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div class="flex items-center gap-4">
+                        <a th:href="@{/products/{id}(id=${item.productId})}"
+                           class="w-24 shrink-0 aspect-[4/3] overflow-hidden rounded-lg bg-slate-50 border border-slate-200/70 block">
+                            <img th:src="${#strings.isEmpty(item.imageUrl) ? '/images/placeholder-food.svg' : item.imageUrl}"
+                                 th:alt="${item.productName}"
+                                 loading="lazy"
+                                 onerror="this.onerror=null;this.src='/images/placeholder-food.svg';"
+                                 class="object-cover w-full h-full transition-transform duration-300 group-hover:scale-105"/>
+                        </a>
+                        <div>
+                            <a th:href="@{/products/{id}(id=${item.productId})}"
+                               class="font-medium text-gray-900 hover:underline" th:text="${item.productName}">Product</a>
+                            <p class="text-xs text-gray-500 mt-0.5">
+                                Unit price: <span th:text="'₹' + ${#numbers.formatDecimal(item.dbPrice, 1, 2)}">₹0.00</span>
+                                · Available: <span th:text="${item.dbAvailableQuantity}">0</span>
+                            </p>
+                            <p th:unless="${item.stockOk}" class="text-xs text-red-600 font-medium mt-1">
+                                Insufficient stock (requested <span th:text="${item.quantity}">1</span>, available <span th:text="${item.dbAvailableQuantity}">0</span>)
+                            </p>
+                        </div>
                     </div>
 
                     <div class="flex items-center gap-3">
@@ -56,7 +67,7 @@
                         </form>
 
                         <span class="w-20 text-right text-sm font-semibold text-gray-900"
-                              th:text="'$' + ${#numbers.formatDecimal(item.subtotal, 1, 2)}">$0.00</span>
+                              th:text="'₹' + ${#numbers.formatDecimal(item.subtotal, 1, 2)}">₹0.00</span>
 
                         <form th:hx-post="@{/buyer/cart/remove/{id}(id=${item.cartItemId})}"
                               hx-target="#cart-content" hx-swap="outerHTML"
@@ -71,11 +82,11 @@
                 <h2 class="text-base font-semibold text-gray-900">Order Summary</h2>
                 <div class="flex justify-between text-sm text-gray-600">
                     <span>Items (<span th:text="${#lists.size(cart.items)}">0</span>)</span>
-                    <span th:text="'$' + ${#numbers.formatDecimal(cart.total, 1, 2)}">$0.00</span>
+                    <span th:text="'₹' + ${#numbers.formatDecimal(cart.total, 1, 2)}">₹0.00</span>
                 </div>
                 <div class="pt-3 border-t border-gray-200 flex justify-between text-base font-semibold text-gray-900">
                     <span>Total</span>
-                    <span th:text="'$' + ${#numbers.formatDecimal(cart.total, 1, 2)}">$0.00</span>
+                    <span th:text="'₹' + ${#numbers.formatDecimal(cart.total, 1, 2)}">₹0.00</span>
                 </div>
                 <a th:href="@{/buyer/checkout}"
                    th:classappend="${cart.hasStaleItems} ? 'pointer-events-none opacity-50' : ''"

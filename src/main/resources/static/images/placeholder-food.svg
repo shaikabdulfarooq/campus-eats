@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" fill="none">
+  <rect x="0.5" y="0.5" width="399" height="299" rx="12" fill="#F8FAFC" stroke="#E5E7EB"/>
+  <g stroke="#94A3B8" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Cloche handle -->
+    <circle cx="200" cy="100" r="7"/>
+    <!-- Cloche dome -->
+    <path d="M132 168C132 130.445 162.445 107 200 107C237.555 107 268 130.445 268 168"/>
+    <!-- Subtle highlight arc -->
+    <path d="M154 148C160 132 175 122 192 120" stroke="#CBD5E1" stroke-width="2"/>
+    <!-- Serving tray / plate -->
+    <path d="M116 168H284"/>
+    <path d="M128 168L136 178H264L272 168"/>
+  </g>
+  <text x="200" y="212" text-anchor="middle" fill="#94A3B8" font-family="Inter, system-ui, -apple-system, sans-serif" font-size="13" font-weight="500" letter-spacing="0.06em">CAMPUS EATS</text>
+</svg>

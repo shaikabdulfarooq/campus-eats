@@ -78,18 +78,27 @@
         <aside class="border border-gray-200 rounded-lg p-6 bg-gray-50 space-y-4">
             <h2 class="text-base font-semibold text-gray-900">Order Summary</h2>
             <div class="divide-y divide-gray-200 text-sm">
-                <div th:each="item : ${cart.items}" class="py-2.5 flex justify-between gap-2">
-                    <div>
-                        <p class="font-medium text-gray-900" th:text="${item.productName}">Item</p>
-                        <p class="text-xs text-gray-500">Qty: <span th:text="${item.quantity}">1</span></p>
+                <div th:each="item : ${cart.items}" class="group py-2.5 flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <div class="w-14 shrink-0 aspect-[4/3] overflow-hidden rounded-lg bg-slate-50 border border-slate-200/70">
+                            <img th:src="${#strings.isEmpty(item.imageUrl) ? '/images/placeholder-food.svg' : item.imageUrl}"
+                                 th:alt="${item.productName}"
+                                 loading="lazy"
+                                 onerror="this.onerror=null;this.src='/images/placeholder-food.svg';"
+                                 class="object-cover w-full h-full transition-transform duration-300 group-hover:scale-105"/>
+                        </div>
+                        <div class="min-w-0">
+                            <p class="font-medium text-gray-900 truncate" th:text="${item.productName}">Item</p>
+                            <p class="text-xs text-gray-500">Qty: <span th:text="${item.quantity}">1</span></p>
+                        </div>
                     </div>
-                    <span class="font-medium text-gray-900"
-                          th:text="'$' + ${#numbers.formatDecimal(item.subtotal, 1, 2)}">$0.00</span>
+                    <span class="font-medium text-gray-900 shrink-0"
+                          th:text="'₹' + ${#numbers.formatDecimal(item.subtotal, 1, 2)}">₹0.00</span>
                 </div>
             </div>
             <div class="pt-3 border-t border-gray-200 flex justify-between text-base font-semibold text-gray-900">
                 <span>Total</span>
-                <span th:text="'$' + ${#numbers.formatDecimal(cart.total, 1, 2)}">$0.00</span>
+                <span th:text="'₹' + ${#numbers.formatDecimal(cart.total, 1, 2)}">₹0.00</span>
             </div>
             <button type="submit"
                     th:disabled="${cart.hasStaleItems}"
