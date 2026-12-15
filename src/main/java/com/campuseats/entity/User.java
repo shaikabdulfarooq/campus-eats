@@ -47,6 +47,14 @@ public class User {
     @Column(name = "account_status", nullable = false)
     private AccountStatus accountStatus;
 
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @Column(name = "auth_provider", nullable = false)
+    private AuthProvider authProvider = AuthProvider.LOCAL;
+
+    @Column(name = "provider_id")
+    private String providerId;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
@@ -65,5 +73,9 @@ public class User {
 
     public enum AccountStatus {
         ACTIVE, SUSPENDED, CLOSED
+    }
+
+    public enum AuthProvider {
+        LOCAL, GOOGLE
     }
 }

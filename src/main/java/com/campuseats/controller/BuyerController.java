@@ -3,6 +3,7 @@ package com.campuseats.controller;
 import com.campuseats.dto.AddressDTO;
 import com.campuseats.dto.AddressRequest;
 import com.campuseats.dto.CartDTO;
+import com.campuseats.dto.ChangePasswordRequest;
 import com.campuseats.dto.CheckoutRequest;
 import com.campuseats.dto.CheckoutResponse;
 import com.campuseats.dto.OrderDTO;
@@ -48,8 +49,17 @@ public class BuyerController {
     public String dashboard(Authentication authentication, Model model) {
         User buyer = currentUserService.requireUser(authentication);
         List<OrderDTO> orders = orderService.getBuyerOrders(buyer.getUserId());
+        if (orders == null) {
+            orders = List.of();
+        }
         List<AddressDTO> addresses = addressService.listAddresses(buyer.getUserId());
+        if (addresses == null) {
+            addresses = List.of();
+        }
         CartDTO cart = cartService.getValidatedCart(buyer.getUserId());
+        if (cart == null) {
+            cart = new CartDTO();
+        }
 
         long activeOrdersCount = orders.stream()
                 .filter(o -> !"DELIVERED".equals(o.getOrderStatus())
@@ -57,13 +67,15 @@ public class BuyerController {
                         && !"FAILED".equals(o.getOrderStatus()))
                 .count();
 
+        int cartCount = cart.getItems() != null ? cart.getItems().size() : 0;
+
         model.addAttribute("user", buyer);
         model.addAttribute("orders", orders.stream().limit(5).toList());
         model.addAttribute("totalOrders", orders.size());
         model.addAttribute("activeOrdersCount", activeOrdersCount);
         model.addAttribute("addresses", addresses);
         model.addAttribute("cart", cart);
-        model.addAttribute("cartCount", cart.getItems().size());
+        model.addAttribute("cartCount", cartCount);
         return "buyer/dashboard";
     }
 
@@ -242,13 +254,23 @@ public class BuyerController {
     }
 
     @PostMapping("/profile/password")
-    public String changePassword(@RequestParam String currentPassword,
-                                 @RequestParam String newPassword,
+    public String changePassword(@Valid @ModelAttribute ChangePasswordRequest changePasswordRequest,
+                                 BindingResult bindingResult,
                                  Authentication authentication,
                                  RedirectAttributes redirectAttributes) {
         User buyer = currentUserService.requireUser(authentication);
+        if (bindingResult.hasErrors()) {
+            String msg = bindingResult.getFieldErrors().stream()
+                    .findFirst()
+                    .map(e -> e.getDefaultMessage())
+                    .orElse("Invalid password.");
+            redirectAttributes.addFlashAttribute("error", msg);
+            return "redirect:/buyer/profile";
+        }
         try {
-            userService.changePassword(buyer.getUserId(), currentPassword, newPassword);
+            userService.changePassword(buyer.getUserId(),
+                    changePasswordRequest.getCurrentPassword(),
+                    changePasswordRequest.getNewPassword());
             redirectAttributes.addFlashAttribute("message", "Password updated.");
         } catch (RuntimeException ex) {
             redirectAttributes.addFlashAttribute("error", ex.getMessage());

@@ -1,5 +1,6 @@
 package com.campuseats.controller;
 
+import com.campuseats.dto.ChangePasswordRequest;
 import com.campuseats.dto.ProductDTO;
 import com.campuseats.dto.ProductRequest;
 import com.campuseats.dto.SellerAnalyticsDTO;
@@ -25,6 +26,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 @Controller
@@ -42,9 +44,15 @@ public class SellerController {
     public String dashboard(Authentication authentication, Model model) {
         User seller = currentUserService.requireUser(authentication);
         SellerAnalyticsDTO analytics = orderService.getSellerAnalytics(seller.getUserId());
+        if (analytics == null) {
+            analytics = new SellerAnalyticsDTO(BigDecimal.ZERO, 0L, 0L, 0L, 0L);
+        }
         List<ProductDTO> lowStock = productService.getLowStockProducts(seller.getUserId());
-        List<SellerSubOrderDTO> recentOrders = orderService.getSellerSubOrders(seller.getUserId())
-                .stream().limit(6).toList();
+        if (lowStock == null) {
+            lowStock = List.of();
+        }
+        List<SellerSubOrderDTO> allOrders = orderService.getSellerSubOrders(seller.getUserId());
+        List<SellerSubOrderDTO> recentOrders = allOrders != null ? allOrders.stream().limit(6).toList() : List.of();
 
         model.addAttribute("user", seller);
         model.addAttribute("analytics", analytics);
@@ -192,13 +200,23 @@ public class SellerController {
     }
 
     @PostMapping("/profile/password")
-    public String changePassword(@RequestParam String currentPassword,
-                                 @RequestParam String newPassword,
+    public String changePassword(@Valid @ModelAttribute ChangePasswordRequest changePasswordRequest,
+                                 BindingResult bindingResult,
                                  Authentication authentication,
                                  RedirectAttributes redirectAttributes) {
         User seller = currentUserService.requireUser(authentication);
+        if (bindingResult.hasErrors()) {
+            String msg = bindingResult.getFieldErrors().stream()
+                    .findFirst()
+                    .map(e -> e.getDefaultMessage())
+                    .orElse("Invalid password.");
+            redirectAttributes.addFlashAttribute("error", msg);
+            return "redirect:/seller/profile";
+        }
         try {
-            userService.changePassword(seller.getUserId(), currentPassword, newPassword);
+            userService.changePassword(seller.getUserId(),
+                    changePasswordRequest.getCurrentPassword(),
+                    changePasswordRequest.getNewPassword());
             redirectAttributes.addFlashAttribute("message", "Password updated.");
         } catch (RuntimeException ex) {
             redirectAttributes.addFlashAttribute("error", ex.getMessage());

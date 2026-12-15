@@ -1,5 +1,7 @@
 package com.campuseats.config;
 
+import com.campuseats.security.CustomOAuth2UserService;
+import com.campuseats.security.CustomOidcUserService;
 import com.campuseats.security.CustomUserDetailsService;
 import com.campuseats.security.RoleBasedAuthenticationSuccessHandler;
 import lombok.RequiredArgsConstructor;
@@ -31,6 +33,8 @@ public class SecurityConfig {
 
     private final CustomUserDetailsService userDetailsService;
     private final RoleBasedAuthenticationSuccessHandler successHandler;
+    private final CustomOAuth2UserService customOAuth2UserService;
+    private final CustomOidcUserService customOidcUserService;
 
     @Bean
     public PasswordEncoder passwordEncoder() {
@@ -61,7 +65,7 @@ public class SecurityConfig {
                 )
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/", "/products", "/products/**").permitAll()
-                        .requestMatchers("/auth/**").permitAll()
+                        .requestMatchers("/auth/**", "/oauth2/**", "/login/oauth2/**").permitAll()
                         .requestMatchers("/error/**").permitAll()
                         .requestMatchers("/assets/**", "/css/**", "/js/**", "/images/**", "/favicon.ico").permitAll()
                         .requestMatchers("/api/public/**").permitAll()
@@ -72,6 +76,13 @@ public class SecurityConfig {
                         // Admin-only
                         .requestMatchers("/admin/**", "/api/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated()
+                )
+                .oauth2Login(oauth2 -> oauth2
+                        .loginPage("/auth/login")
+                        .userInfoEndpoint(userInfo -> userInfo
+                                .userService(customOAuth2UserService)
+                                .oidcUserService(customOidcUserService))
+                        .successHandler(successHandler)
                 )
                 .logout(logout -> logout
                         .logoutUrl("/auth/logout")

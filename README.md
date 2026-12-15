@@ -97,3 +97,15 @@ mvn spring-boot:run
 ```
 
 Application runs at `http://localhost:8080`.
+
+### Google OAuth 2.0 Sign-In Setup
+
+1. Open [Google Cloud Console — Credentials](https://console.cloud.google.com/apis/credentials) and create an **OAuth 2.0 Client ID** (**Web application**).
+2. Add `http://localhost:8080/login/oauth2/code/google` under **Authorized redirect URIs**.
+3. Export the credentials before starting the application:
+   ```bash
+   export GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com
+   export GOOGLE_CLIENT_SECRET=your-client-secret
+   mvn spring-boot:run
+   ```
+   If `GOOGLE_CLIENT_ID` is not set (`disabled`), standard email/password sign-in continues to work and clicking **Continue with Google** displays a helpful configuration notice on `/auth/login`.

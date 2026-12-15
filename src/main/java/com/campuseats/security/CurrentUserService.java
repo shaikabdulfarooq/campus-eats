@@ -5,6 +5,7 @@ import com.campuseats.exception.UnauthorizedAccessException;
 import com.campuseats.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.stereotype.Component;
 
 import java.util.Optional;
@@ -16,11 +17,7 @@ public class CurrentUserService {
     private final UserRepository userRepository;
 
     public User requireUser(Authentication authentication) {
-        if (authentication == null || !authentication.isAuthenticated()
-                || "anonymousUser".equals(authentication.getPrincipal())) {
-            throw new UnauthorizedAccessException("Authentication required.");
-        }
-        return userRepository.findByEmail(authentication.getName())
+        return findUser(authentication)
                 .orElseThrow(() -> new UnauthorizedAccessException("Authenticated user not found."));
     }
 
@@ -29,6 +26,24 @@ public class CurrentUserService {
                 || "anonymousUser".equals(authentication.getPrincipal())) {
             return Optional.empty();
         }
-        return userRepository.findByEmail(authentication.getName());
+        String email = resolveEmail(authentication);
+        if (email == null || email.isBlank()) {
+            return Optional.empty();
+        }
+        return userRepository.findByEmail(email);
+    }
+
+    public String resolveEmail(Authentication authentication) {
+        if (authentication == null) {
+            return null;
+        }
+        Object principal = authentication.getPrincipal();
+        if (principal instanceof OAuth2User oauth2User) {
+            String email = oauth2User.getAttribute("email");
+            if (email != null && !email.isBlank()) {
+                return email;
+            }
+        }
+        return authentication.getName();
     }
 }

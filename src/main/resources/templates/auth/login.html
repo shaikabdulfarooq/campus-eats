@@ -49,6 +49,8 @@
             </button>
         </form>
 
+        <div th:if="${role != 'admin'}" th:replace="~{fragments/layout :: googleSignInButton(${role})}"></div>
+
         <div class="mt-6 pt-5 border-t border-gray-200 text-center text-sm text-gray-600">
             <span>New to Campus Eats? </span>
             <a th:href="${role == 'seller'} ? @{/auth/seller/register} : @{/auth/buyer/register}"

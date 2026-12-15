@@ -11,6 +11,8 @@ CREATE TABLE IF NOT EXISTS users (
     phone_number      VARCHAR(40),
     role              VARCHAR(20)  NOT NULL CHECK (role IN ('BUYER','SELLER','ADMIN')),
     account_status    VARCHAR(20)  NOT NULL DEFAULT 'ACTIVE' CHECK (account_status IN ('ACTIVE','SUSPENDED','CLOSED')),
+    auth_provider     VARCHAR(20)  NOT NULL DEFAULT 'LOCAL' CHECK (auth_provider IN ('LOCAL','GOOGLE')),
+    provider_id       VARCHAR(255),
     version           BIGINT       NOT NULL DEFAULT 0,
     created_at        TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at        TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,

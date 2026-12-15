@@ -8,7 +8,7 @@
 <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1 space-y-8">
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-gray-200">
         <div>
-            <h1 class="text-2xl font-semibold text-gray-900">Welcome back, <span th:text="${user.fullName}">Buyer</span></h1>
+            <h1 class="text-2xl font-semibold text-gray-900">Welcome back, <span th:text="${user?.fullName ?: (user?.email ?: 'Buyer')}">Buyer</span></h1>
             <p class="text-sm text-gray-500 mt-1">Track your active orders, manage addresses, and browse campus sellers.</p>
         </div>
         <div class="flex items-center gap-3">
@@ -16,7 +16,7 @@
                 Browse Marketplace
             </a>
             <a th:href="@{/buyer/cart}" class="px-4 py-2 text-sm font-medium text-gray-700 border border-gray-300 hover:bg-gray-50 rounded-md">
-                View Cart (<span th:text="${cartCount}">0</span>)
+                View Cart (<span th:text="${cartCount ?: 0}">0</span>)
             </a>
         </div>
     </div>
@@ -25,15 +25,15 @@
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div class="border border-gray-200 rounded-lg p-5 bg-gray-50">
             <p class="text-xs font-medium uppercase tracking-wider text-gray-500">Active Orders</p>
-            <p class="text-2xl font-semibold text-gray-900 mt-2" th:text="${activeOrdersCount}">0</p>
+            <p class="text-2xl font-semibold text-gray-900 mt-2" th:text="${activeOrdersCount ?: 0}">0</p>
         </div>
         <div class="border border-gray-200 rounded-lg p-5 bg-gray-50">
             <p class="text-xs font-medium uppercase tracking-wider text-gray-500">Total Orders</p>
-            <p class="text-2xl font-semibold text-gray-900 mt-2" th:text="${totalOrders}">0</p>
+            <p class="text-2xl font-semibold text-gray-900 mt-2" th:text="${totalOrders ?: 0}">0</p>
         </div>
         <div class="border border-gray-200 rounded-lg p-5 bg-gray-50">
             <p class="text-xs font-medium uppercase tracking-wider text-gray-500">Saved Addresses</p>
-            <p class="text-2xl font-semibold text-gray-900 mt-2" th:text="${#lists.size(addresses)}">0</p>
+            <p class="text-2xl font-semibold text-gray-900 mt-2" th:text="${addresses != null ? #lists.size(addresses) : 0}">0</p>
         </div>
     </div>
 
@@ -43,21 +43,22 @@
             <h2 class="text-base font-semibold text-gray-900">Recent Orders</h2>
             <a th:href="@{/buyer/orders}" class="text-sm text-gray-600 hover:text-gray-900 underline">View all</a>
         </div>
-        <div th:if="${#lists.isEmpty(orders)}" class="p-8 text-center text-sm text-gray-500">
+        <div th:if="${orders == null or #lists.isEmpty(orders)}" class="p-8 text-center text-sm text-gray-500">
             You haven't placed any orders yet.
         </div>
-        <div th:unless="${#lists.isEmpty(orders)}" class="divide-y divide-gray-200">
+        <div th:unless="${orders == null or #lists.isEmpty(orders)}" class="divide-y divide-gray-200">
             <div th:each="o : ${orders}" class="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                     <a th:href="@{/buyer/orders/{id}(id=${o.orderId})}"
-                       class="font-medium text-gray-900 hover:underline" th:text="${o.orderNumber}">CE-001</a>
-                    <p class="text-xs text-gray-500 mt-0.5" th:text="${#temporals.format(o.createdAt, 'yyyy-MM-dd HH:mm')}"></p>
+                       class="font-medium text-gray-900 hover:underline" th:text="${o.orderNumber ?: 'Order'}">CE-001</a>
+                    <p class="text-xs text-gray-500 mt-0.5"
+                       th:text="${o.createdAt != null ? #temporals.format(o.createdAt, 'yyyy-MM-dd HH:mm') : ''}"></p>
                 </div>
                 <div class="flex items-center gap-4">
                     <span class="text-xs px-2.5 py-1 rounded-full bg-gray-100 border border-gray-200 font-medium text-gray-800"
-                          th:text="${o.orderStatus}">PENDING</span>
+                          th:text="${o.orderStatus ?: 'PENDING'}">PENDING</span>
                     <span class="text-sm font-semibold text-gray-900"
-                          th:text="'$' + ${#numbers.formatDecimal(o.totalAmount, 1, 2)}">$0.00</span>
+                          th:text="'₹' + ${#numbers.formatDecimal(o.totalAmount ?: 0, 1, 2)}">₹0.00</span>
                     <a th:href="@{/buyer/orders/{id}(id=${o.orderId})}"
                        class="text-xs font-medium text-gray-700 border border-gray-300 px-3 py-1.5 rounded-md hover:bg-gray-50">
                         Details

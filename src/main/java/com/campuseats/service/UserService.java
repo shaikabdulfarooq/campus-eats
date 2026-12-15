@@ -3,6 +3,7 @@ package com.campuseats.service;
 import com.campuseats.entity.User;
 import com.campuseats.exception.ResourceNotFoundException;
 import com.campuseats.repository.UserRepository;
+import com.campuseats.validation.StrongPasswordValidator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -38,8 +39,9 @@ public class UserService {
         if (!passwordEncoder.matches(currentPassword, user.getPasswordHash())) {
             throw new IllegalArgumentException("Current password is incorrect.");
         }
-        if (newPassword == null || newPassword.length() < 6) {
-            throw new IllegalArgumentException("New password must be at least 6 characters.");
+        if (!StrongPasswordValidator.isStrong(newPassword)) {
+            throw new IllegalArgumentException(
+                    "Password must be 8–64 characters with uppercase, lowercase, number, special character (@$!%*?&#^()_+=-), and no spaces.");
         }
         user.setPasswordHash(passwordEncoder.encode(newPassword));
         userRepository.save(user);

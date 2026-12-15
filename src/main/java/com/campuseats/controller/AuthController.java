@@ -4,10 +4,11 @@ import com.campuseats.dto.LoginRequest;
 import com.campuseats.dto.SignupRequest;
 import com.campuseats.entity.User;
 import com.campuseats.repository.UserRepository;
-import com.campuseats.security.CustomUserDetailsService;
+import com.campuseats.security.OAuthUserProvisioningService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -32,6 +33,24 @@ public class AuthController {
     private final AuthenticationManager authenticationManager;
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+
+    @Value("${spring.security.oauth2.client.registration.google.client-id:disabled}")
+    private String googleClientId;
+
+    @GetMapping("/google")
+    public String googleLogin(@RequestParam(defaultValue = "BUYER") String role,
+                              HttpServletRequest request,
+                              RedirectAttributes redirectAttributes) {
+        User.Role portalRole = "SELLER".equalsIgnoreCase(role) ? User.Role.SELLER : User.Role.BUYER;
+        if (googleClientId == null || googleClientId.isBlank()
+                || "disabled".equalsIgnoreCase(googleClientId.trim())) {
+            redirectAttributes.addFlashAttribute("error",
+                    "Google Sign-In is not configured yet. Please set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET or sign in with email and password.");
+            return "redirect:/auth/login?role=" + portalRole.name().toLowerCase();
+        }
+        request.getSession(true).setAttribute(OAuthUserProvisioningService.SESSION_PORTAL_ROLE_KEY, portalRole);
+        return "redirect:/oauth2/authorization/google";
+    }
 
     @GetMapping("/login")
     public String login(@RequestParam(required = false) String role,
@@ -125,13 +144,13 @@ public class AuthController {
     }
 
     @PostMapping("/buyer/register")
-    public String buyerRegister(@Valid SignupRequest signup, BindingResult bindingResult,
+    public String buyerRegister(@Valid @ModelAttribute("signup") SignupRequest signup, BindingResult bindingResult,
                                 RedirectAttributes redirectAttributes, Model model) {
         return register(signup, User.Role.BUYER, bindingResult, redirectAttributes, model);
     }
 
     @PostMapping("/seller/register")
-    public String sellerRegister(@Valid SignupRequest signup, BindingResult bindingResult,
+    public String sellerRegister(@Valid @ModelAttribute("signup") SignupRequest signup, BindingResult bindingResult,
                                  RedirectAttributes redirectAttributes, Model model) {
         return register(signup, User.Role.SELLER, bindingResult, redirectAttributes, model);
     }

@@ -1,5 +1,6 @@
 package com.campuseats.dto;
 
+import com.campuseats.validation.StrongPassword;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
@@ -16,7 +17,7 @@ public class SignupRequest {
     private String email;
 
     @NotBlank
-    @Size(min = 6)
+    @StrongPassword
     private String password;
 
     @Pattern(regexp = "^[+]?[0-9\\s-]{7,20}$", message = "Invalid phone number")

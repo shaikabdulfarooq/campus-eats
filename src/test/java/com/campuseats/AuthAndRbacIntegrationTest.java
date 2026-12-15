@@ -4,23 +4,34 @@ import com.campuseats.dto.ProductRequest;
 import com.campuseats.entity.Product;
 import com.campuseats.entity.User;
 import com.campuseats.exception.UnauthorizedAccessException;
+import com.campuseats.repository.CartRepository;
 import com.campuseats.repository.ProductRepository;
 import com.campuseats.repository.UserRepository;
+import com.campuseats.security.CustomOidcUserService;
 import com.campuseats.service.ProductService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.core.oidc.OidcIdToken;
+import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
+import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 
 import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
@@ -40,7 +51,13 @@ class AuthAndRbacIntegrationTest {
     private ProductRepository productRepository;
 
     @Autowired
+    private CartRepository cartRepository;
+
+    @Autowired
     private ProductService productService;
+
+    @Autowired
+    private CustomOidcUserService customOidcUserService;
 
     @Autowired
     private PasswordEncoder passwordEncoder;
@@ -71,26 +88,74 @@ class AuthAndRbacIntegrationTest {
     @Test
     void buyerRegistrationHashesPasswordAndLogsIn() throws Exception {
         String email = "newbuyer_" + System.nanoTime() + "@campus.edu";
+        String strongPassword = "Password@123";
         mockMvc.perform(post("/auth/buyer/register")
                         .with(csrf())
                         .param("fullName", "New Buyer")
                         .param("email", email)
-                        .param("password", "password123")
+                        .param("password", strongPassword)
                         .param("phoneNumber", "555-0199"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/auth/login?role=buyer"));
 
         User saved = userRepository.findByEmail(email).orElseThrow();
         assertThat(saved.getRole()).isEqualTo(User.Role.BUYER);
-        assertThat(saved.getPasswordHash()).isNotEqualTo("password123");
-        assertThat(passwordEncoder.matches("password123", saved.getPasswordHash())).isTrue();
+        assertThat(saved.getPasswordHash()).isNotEqualTo(strongPassword);
+        assertThat(passwordEncoder.matches(strongPassword, saved.getPasswordHash())).isTrue();
 
-        mockMvc.perform(post("/auth/buyer/login")
+        MvcResult loginResult = mockMvc.perform(post("/auth/buyer/login")
                         .with(csrf())
                         .param("email", email)
-                        .param("password", "password123"))
+                        .param("password", strongPassword))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/buyer/dashboard"));
+                .andExpect(redirectedUrl("/buyer/dashboard"))
+                .andReturn();
+
+        MockHttpSession session = (MockHttpSession) loginResult.getRequest().getSession(false);
+        assertThat(session).isNotNull();
+        mockMvc.perform(get("/buyer/dashboard").session(session))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void weakPasswordsAreRejectedOnRegistration() throws Exception {
+        for (String weakPassword : List.of("weak1!", "password@123", "Password@", "Password123", "Pass@1")) {
+            String email = "weak_" + System.nanoTime() + "@campus.edu";
+            mockMvc.perform(post("/auth/buyer/register")
+                            .with(csrf())
+                            .param("fullName", "Weak Password User")
+                            .param("email", email)
+                            .param("password", weakPassword)
+                            .param("phoneNumber", "555-0199"))
+                    .andExpect(status().isOk());
+            assertThat(userRepository.findByEmail(email)).isEmpty();
+        }
+    }
+
+    @Test
+    void customOidcUserServiceAutoProvisionsGoogleUserAndLoadsBuyerDashboard() throws Exception {
+        String email = "googlebuyer_" + System.nanoTime() + "@gmail.com";
+        OidcIdToken idToken = new OidcIdToken(
+                "mock-token-value",
+                Instant.now(),
+                Instant.now().plusSeconds(300),
+                Map.of(
+                        "sub", "google-sub-12345",
+                        "email", email,
+                        "name", "Google Campus Buyer"
+                ));
+        OidcUser rawOidcUser = new DefaultOidcUser(List.of(), idToken, "sub");
+        OidcUser provisioned = customOidcUserService.buildPrincipal(rawOidcUser);
+
+        User saved = userRepository.findByEmail(email).orElseThrow();
+        assertThat(saved.getAuthProvider()).isEqualTo(User.AuthProvider.GOOGLE);
+        assertThat(saved.getProviderId()).isEqualTo("google-sub-12345");
+        assertThat(saved.getRole()).isEqualTo(User.Role.BUYER);
+        assertThat(cartRepository.findByBuyerId(saved.getUserId())).isPresent();
+
+        mockMvc.perform(get("/buyer/dashboard")
+                        .with(oidcLogin().oidcUser(provisioned)))
+                .andExpect(status().isOk());
     }
 
     @Test
