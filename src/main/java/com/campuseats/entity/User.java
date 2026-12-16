@@ -5,6 +5,7 @@ import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Entity
@@ -54,6 +55,14 @@ public class User {
 
     @Column(name = "provider_id")
     private String providerId;
+
+    @Builder.Default
+    @Column(name = "campus_wallet_balance", nullable = false, precision = 12, scale = 2)
+    private BigDecimal campusWalletBalance = BigDecimal.ZERO;
+
+    @Builder.Default
+    @Column(name = "kitchen_rush_mode", nullable = false)
+    private Boolean kitchenRushMode = Boolean.FALSE;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)

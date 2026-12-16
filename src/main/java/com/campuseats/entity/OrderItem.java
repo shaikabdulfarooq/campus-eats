@@ -48,6 +48,9 @@ public class OrderItem {
     @Column(name = "subtotal", nullable = false, precision = 12, scale = 2)
     private BigDecimal subtotal;
 
+    @Column(name = "selected_addons", length = 500)
+    private String selectedAddons;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "item_status", nullable = false)
     private ItemStatus itemStatus;
@@ -62,6 +65,7 @@ public class OrderItem {
     private SellerSubOrder subOrder;
 
     public enum ItemStatus {
-        PENDING, CONFIRMED, REJECTED, PROCESSING, SHIPPED, DELIVERED, CANCELLED, FAILED
+        PENDING, CONFIRMED, PREPARING, READY_FOR_PICKUP, COLLECTED,
+        REJECTED, PROCESSING, SHIPPED, DELIVERED, CANCELLED, FAILED
     }
 }

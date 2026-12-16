@@ -7,9 +7,41 @@
 
 <main class="max-w-5xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1 space-y-8">
     <div class="pb-6 border-b border-gray-200">
-        <h1 class="text-2xl font-semibold text-gray-900">Profile & Addresses</h1>
-        <p class="text-sm text-gray-500 mt-1">Manage your account information, password, and saved delivery addresses.</p>
+        <h1 class="text-2xl font-semibold text-gray-900">Profile, Wallet &amp; Addresses</h1>
+        <p class="text-sm text-gray-500 mt-1">Manage your account information, Campus Wallet, loyalty points, and delivery addresses.</p>
     </div>
+
+    <!-- Campus Wallet & Loyalty Points -->
+    <section class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div class="border border-gray-200 rounded-lg p-6 bg-gray-50 flex flex-col justify-between gap-4">
+            <div>
+                <p class="text-xs font-medium uppercase tracking-wider text-gray-500">Campus Wallet Balance</p>
+                <p class="text-3xl font-semibold text-gray-900 mt-1"
+                   th:text="'₹' + ${#numbers.formatDecimal(user.campusWalletBalance ?: 0, 1, 2)}">₹0.00</p>
+                <p class="text-xs text-gray-500 mt-1">Instant zero-fee checkout at all campus stalls.</p>
+            </div>
+            <form th:action="@{/buyer/wallet/topup}" method="post" class="flex items-center gap-2">
+                <input type="number" name="amount" value="500" min="10" step="10"
+                       class="w-28 px-3 py-2 text-sm border border-gray-300 bg-white rounded-md"/>
+                <button type="submit"
+                        class="px-4 py-2 text-sm font-medium text-white bg-gray-900 hover:bg-gray-800 rounded-md">
+                    Top Up Campus Wallet
+                </button>
+            </form>
+        </div>
+
+        <div class="border border-gray-200 rounded-lg p-6 bg-gray-50 flex flex-col justify-between gap-2">
+            <div>
+                <p class="text-xs font-medium uppercase tracking-wider text-gray-500">Campus Loyalty Points</p>
+                <p class="text-3xl font-semibold text-gray-900 mt-1"
+                   th:text="${loyaltyAccount?.pointsBalance ?: 0} + ' pts'">0 pts</p>
+                <p class="text-xs text-gray-500 mt-1">
+                    Earn 1 point per ₹10 spent on collected orders. Lifetime earned:
+                    <strong th:text="${loyaltyAccount?.lifetimePoints ?: 0}">0</strong> pts.
+                </p>
+            </div>
+        </div>
+    </section>
 
     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
         <section class="border border-gray-200 rounded-lg p-6 bg-white">

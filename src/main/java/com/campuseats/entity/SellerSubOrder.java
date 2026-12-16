@@ -43,6 +43,9 @@ public class SellerSubOrder {
     @Column(name = "sub_order_status", nullable = false)
     private SubOrderStatus subOrderStatus;
 
+    @Column(name = "collected_at")
+    private LocalDateTime collectedAt;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
@@ -62,6 +65,7 @@ public class SellerSubOrder {
     private List<OrderItem> items = new ArrayList<>();
 
     public enum SubOrderStatus {
-        PENDING, CONFIRMED, REJECTED, PROCESSING, SHIPPED, OUT_FOR_DELIVERY, DELIVERED, CANCELLED, FAILED
+        PENDING, CONFIRMED, PREPARING, READY_FOR_PICKUP, COLLECTED,
+        REJECTED, PROCESSING, SHIPPED, OUT_FOR_DELIVERY, DELIVERED, CANCELLED, FAILED
     }
 }

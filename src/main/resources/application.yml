@@ -4,7 +4,7 @@ spring:
   datasource:
     url: ${DB_URL:jdbc:mysql://localhost:3306/campus_eats?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC}
     username: ${DB_USERNAME:campus_eats}
-    password: ${DB_PASSWORD:}
+    password: ${DB_PASSWORD:campuseats123}
     driver-class-name: com.mysql.cj.jdbc.Driver
   jpa:
     hibernate:

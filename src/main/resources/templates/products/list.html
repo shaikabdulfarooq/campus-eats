@@ -6,24 +6,44 @@
 <header th:replace="~{fragments/layout :: navbar}"></header>
 <div th:replace="~{fragments/layout :: alerts}"></div>
 
-<main class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1">
-    <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-gray-200">
+<main class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1 space-y-8">
+    <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-6 border-b border-gray-200">
         <div>
             <h1 class="text-2xl font-semibold tracking-tight text-gray-900">Campus Marketplace</h1>
-            <p class="text-sm text-gray-500 mt-1">Fresh meals, snacks, and campus essentials from verified sellers.</p>
+            <p class="text-sm text-gray-500 mt-1">Zero-commission canteen ordering, rapid class-break grabs, and combo deals.</p>
         </div>
 
         <form th:action="@{/products}" method="get"
               hx-get="/products" hx-target="#product-grid" hx-swap="outerHTML"
-              class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-            <input type="text" name="q" th:value="${q}" placeholder="Search products..."
-                   class="px-3 py-2 text-sm border border-gray-300 rounded-md w-full sm:w-64 focus:outline-none focus:border-gray-900"/>
+              hx-trigger="submit, change from:select, change from:input[type='checkbox']"
+              class="flex flex-wrap items-center gap-2.5">
+            <input type="text" name="q" th:value="${q}" placeholder="Search dishes..."
+                   hx-get="/products" hx-target="#product-grid" hx-swap="outerHTML"
+                   hx-trigger="keyup changed delay:300ms" hx-include="closest form"
+                   class="px-3 py-2 text-sm border border-gray-300 rounded-md w-full sm:w-48 focus:outline-none focus:border-gray-900"/>
             <select name="category"
                     class="px-3 py-2 text-sm border border-gray-300 rounded-md bg-white focus:outline-none focus:border-gray-900">
                 <option value="">All Categories</option>
                 <option th:each="cat : ${categories}" th:value="${cat}" th:text="${cat}"
                         th:selected="${cat == selectedCategory}"></option>
             </select>
+            <select name="dietary"
+                    class="px-3 py-2 text-sm border border-gray-300 rounded-md bg-white focus:outline-none focus:border-gray-900">
+                <option value="">All Dietary</option>
+                <option value="VEG" th:selected="${selectedDietary == 'VEG'}">Veg Only</option>
+                <option value="EGG" th:selected="${selectedDietary == 'EGG'}">Egg</option>
+                <option value="NON_VEG" th:selected="${selectedDietary == 'NON_VEG'}">Non-Veg</option>
+            </select>
+            <select name="sort"
+                    class="px-3 py-2 text-sm border border-gray-300 rounded-md bg-white focus:outline-none focus:border-gray-900">
+                <option value="">Sort: Default</option>
+                <option value="price_asc" th:selected="${selectedSort == 'price_asc'}">Price: Low to High</option>
+                <option value="top_rated" th:selected="${selectedSort == 'top_rated'}">Top Rated</option>
+            </select>
+            <label class="inline-flex items-center gap-1.5 px-3 py-2 text-sm border border-gray-300 rounded-md bg-white cursor-pointer">
+                <input type="checkbox" name="rapid" value="true" th:checked="${rapidOnly}" class="rounded"/>
+                <span class="text-xs font-medium text-gray-800">Rapid &le;5m</span>
+            </label>
             <button type="submit"
                     class="px-4 py-2 text-sm font-medium text-white bg-gray-900 hover:bg-gray-800 rounded-md">
                 Filter
@@ -31,16 +51,52 @@
         </form>
     </div>
 
-    <div id="product-grid" th:fragment="productGrid" class="mt-8">
+    <!-- Combo Meals Strip -->
+    <section th:if="${comboDeals != null and !#lists.isEmpty(comboDeals)}" class="space-y-3">
+        <div class="flex items-center justify-between">
+            <h2 class="text-sm font-semibold uppercase tracking-wider text-gray-500">Campus Combo Deals</h2>
+            <span class="text-xs text-gray-500">Auto-applied bundle savings at checkout</span>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div th:each="c : ${comboDeals}"
+                 class="border border-gray-200 rounded-lg p-4 bg-gray-50/70 flex items-center justify-between gap-4">
+                <div class="min-w-0">
+                    <div class="flex items-center gap-2">
+                        <span class="text-xs px-2 py-0.5 rounded bg-gray-900 text-white font-medium">COMBO</span>
+                        <span class="text-xs text-gray-600 font-medium"
+                              th:text="'Save ₹' + ${#numbers.formatDecimal(c.savings, 1, 0)}">Save ₹20</span>
+                    </div>
+                    <p class="font-semibold text-gray-900 mt-1.5 truncate" th:text="${c.title}">Combo Title</p>
+                    <p class="text-xs text-gray-500 mt-0.5 line-clamp-1" th:text="${c.description}">Description</p>
+                    <div class="mt-2 flex items-baseline gap-2">
+                        <span class="text-sm font-semibold text-gray-900"
+                              th:text="'₹' + ${#numbers.formatDecimal(c.comboPrice, 1, 2)}">₹160.00</span>
+                        <span class="text-xs text-gray-400 line-through"
+                              th:text="'₹' + ${#numbers.formatDecimal(c.originalPrice, 1, 2)}">₹180.00</span>
+                    </div>
+                </div>
+                <div sec:authorize="hasRole('BUYER')" class="shrink-0">
+                    <form th:action="@{/buyer/cart/add-combo/{id}(id=${c.comboId})}" method="post">
+                        <button type="submit"
+                                class="px-3.5 py-2 text-xs font-medium text-white bg-gray-900 hover:bg-gray-800 rounded-md">
+                            Add Combo
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <div id="product-grid" th:fragment="productGrid">
         <div th:if="${products.empty}" class="border border-gray-200 rounded-lg p-12 text-center bg-gray-50">
             <p class="text-sm font-medium text-gray-900">No products available</p>
-            <p class="text-sm text-gray-500 mt-1">Try adjusting your search or category filter.</p>
+            <p class="text-sm text-gray-500 mt-1">Try adjusting your search, dietary, or category filter.</p>
         </div>
 
         <div th:unless="${products.empty}" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
             <div th:each="p : ${products.content}"
                  class="group border border-gray-200 rounded-lg bg-white flex flex-col overflow-hidden hover:border-gray-300 transition-colors">
-                <a th:href="@{/products/{id}(id=${p.productId})}" class="block p-2.5 pb-0">
+                <a th:href="@{/products/{id}(id=${p.productId})}" class="block p-2.5 pb-0 relative">
                     <div class="aspect-[4/3] w-full overflow-hidden rounded-lg bg-slate-50 border border-slate-200/70">
                         <img th:src="${#strings.isEmpty(p.imageUrl) ? '/images/placeholder-food.svg' : p.imageUrl}"
                              th:alt="${p.productName}"
@@ -48,20 +104,33 @@
                              onerror="this.onerror=null;this.src='/images/placeholder-food.svg';"
                              class="object-cover w-full h-full transition-transform duration-300 group-hover:scale-105"/>
                     </div>
+                    <div class="absolute top-4 left-4 flex items-center gap-1.5">
+                        <span th:if="${p.isRapidReady}"
+                              class="text-[11px] px-2 py-0.5 rounded bg-white/95 border border-gray-200 font-medium text-gray-900">
+                            Rapid · <span th:text="${p.prepTimeMins}">3</span>m
+                        </span>
+                        <span th:if="${p.isClosingSpecial and p.discountPercent > 0}"
+                              class="text-[11px] px-2 py-0.5 rounded bg-gray-900 text-white font-medium"
+                              th:text="'-' + ${p.discountPercent} + '%'">-25%</span>
+                    </div>
                 </a>
 
                 <div class="p-4 flex-1 flex flex-col">
-                    <div class="flex items-start justify-between gap-2">
-                        <span class="text-xs font-medium text-gray-500 uppercase tracking-wide"
-                              th:text="${p.category ?: 'General'}">Category</span>
-                        <span th:if="${p.lowStock}"
-                              class="text-xs px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
-                            Only <span th:text="${p.availableQuantity}">3</span> left
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-1.5 min-w-0">
+                            <span class="inline-block w-2 h-2 rounded-full shrink-0"
+                                  th:classappend="${p.dietaryType.name() == 'VEG'} ? 'bg-emerald-600' : (${p.dietaryType.name() == 'EGG'} ? 'bg-amber-500' : 'bg-red-600')"
+                                  th:title="${p.dietaryType}"></span>
+                            <span class="text-xs font-medium text-gray-500 uppercase tracking-wide truncate"
+                                  th:text="${p.category ?: 'General'}">Category</span>
+                        </div>
+                        <span th:if="${p.ratingCount != null and p.ratingCount > 0}"
+                              class="text-xs font-medium text-gray-700 shrink-0">
+                            ★ <span th:text="${#numbers.formatDecimal(p.ratingAverage, 1, 1)}">4.5</span>
                         </span>
-                        <span th:unless="${p.lowStock}"
-                              class="text-xs px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 border border-gray-200">
-                            <span th:text="${p.availableQuantity}">10</span> in stock
-                        </span>
+                        <span th:unless="${p.ratingCount != null and p.ratingCount > 0}"
+                              class="text-xs text-gray-400 shrink-0"
+                              th:text="${p.prepTimeMins} + ' mins'">10 mins</span>
                     </div>
 
                     <a th:href="@{/products/{id}(id=${p.productId})}"
@@ -71,8 +140,13 @@
                        th:text="${p.description}">Description</p>
 
                     <div class="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between gap-2">
-                        <span class="text-base font-semibold text-gray-900"
-                              th:text="'₹' + ${#numbers.formatDecimal(p.price, 1, 2)}">₹0.00</span>
+                        <div class="flex items-baseline gap-1.5">
+                            <span class="text-base font-semibold text-gray-900"
+                                  th:text="'₹' + ${#numbers.formatDecimal(p.effectivePrice, 1, 2)}">₹0.00</span>
+                            <span th:if="${p.discountPercent != null and p.discountPercent > 0}"
+                                  class="text-xs text-gray-400 line-through"
+                                  th:text="'₹' + ${#numbers.formatDecimal(p.price, 1, 2)}">₹0.00</span>
+                        </div>
 
                         <div sec:authorize="hasRole('BUYER')" th:id="'cart-action-' + ${p.productId}">
                             <form hx-post="/buyer/cart/add"
@@ -100,13 +174,13 @@
         <!-- Pagination -->
         <div th:if="${products.totalPages > 1}" class="mt-8 flex items-center justify-center gap-2">
             <a th:if="${products.hasPrevious()}"
-               th:href="@{/products(q=${q}, category=${selectedCategory}, page=${products.number - 1})}"
+               th:href="@{/products(q=${q}, category=${selectedCategory}, dietary=${selectedDietary}, rapid=${rapidOnly}, sort=${selectedSort}, page=${products.number - 1})}"
                class="px-3 py-1.5 text-sm border border-gray-300 rounded-md hover:bg-gray-50">Previous</a>
             <span class="text-sm text-gray-600 px-2">
                 Page <span th:text="${products.number + 1}">1</span> of <span th:text="${products.totalPages}">1</span>
             </span>
             <a th:if="${products.hasNext()}"
-               th:href="@{/products(q=${q}, category=${selectedCategory}, page=${products.number + 1})}"
+               th:href="@{/products(q=${q}, category=${selectedCategory}, dietary=${selectedDietary}, rapid=${rapidOnly}, sort=${selectedSort}, page=${products.number + 1})}"
                class="px-3 py-1.5 text-sm border border-gray-300 rounded-md hover:bg-gray-50">Next</a>
         </div>
     </div>

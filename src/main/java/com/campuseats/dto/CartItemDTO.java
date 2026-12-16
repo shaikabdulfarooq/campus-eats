@@ -17,6 +17,10 @@ public class CartItemDTO {
     private boolean priceChanged;          // dbPrice != cartPrice
     private String category;
     private String imageUrl;
+    private String selectedAddons;
+    private BigDecimal addonPrice;
+    private Integer discountPercent;
+    private boolean closingSpecial;
     private LocalDateTime addedAt;
 
     public Long getCartItemId() { return cartItemId; }
@@ -45,4 +49,12 @@ public class CartItemDTO {
     public void setImageUrl(String imageUrl) { this.imageUrl = imageUrl; }
     public LocalDateTime getAddedAt() { return addedAt; }
     public void setAddedAt(LocalDateTime addedAt) { this.addedAt = addedAt; }
+    public String getSelectedAddons() { return selectedAddons; }
+    public void setSelectedAddons(String selectedAddons) { this.selectedAddons = selectedAddons; }
+    public BigDecimal getAddonPrice() { return addonPrice; }
+    public void setAddonPrice(BigDecimal addonPrice) { this.addonPrice = addonPrice; }
+    public Integer getDiscountPercent() { return discountPercent; }
+    public void setDiscountPercent(Integer discountPercent) { this.discountPercent = discountPercent; }
+    public boolean isClosingSpecial() { return closingSpecial; }
+    public void setClosingSpecial(boolean closingSpecial) { this.closingSpecial = closingSpecial; }
 }

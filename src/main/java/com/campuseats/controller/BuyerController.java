@@ -7,16 +7,25 @@ import com.campuseats.dto.ChangePasswordRequest;
 import com.campuseats.dto.CheckoutRequest;
 import com.campuseats.dto.CheckoutResponse;
 import com.campuseats.dto.OrderDTO;
+import com.campuseats.dto.ProductDTO;
+import com.campuseats.entity.ComboDeal;
 import com.campuseats.entity.User;
 import com.campuseats.security.CurrentUserService;
 import com.campuseats.service.AddressService;
 import com.campuseats.service.CartService;
 import com.campuseats.service.CheckoutService;
+import com.campuseats.service.ComboDealService;
+import com.campuseats.service.KitchenSseService;
+import com.campuseats.service.LoyaltyService;
 import com.campuseats.service.OrderService;
+import com.campuseats.service.ProductService;
+import com.campuseats.service.ReviewService;
+import com.campuseats.service.SlotService;
 import com.campuseats.service.UserService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
@@ -28,8 +37,10 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 @Controller
@@ -43,7 +54,13 @@ public class BuyerController {
     private final AddressService addressService;
     private final CheckoutService checkoutService;
     private final OrderService orderService;
+    private final ProductService productService;
     private final UserService userService;
+    private final SlotService slotService;
+    private final LoyaltyService loyaltyService;
+    private final ComboDealService comboDealService;
+    private final ReviewService reviewService;
+    private final KitchenSseService kitchenSseService;
 
     @GetMapping("/dashboard")
     public String dashboard(Authentication authentication, Model model) {
@@ -69,6 +86,11 @@ public class BuyerController {
 
         int cartCount = cart.getItems() != null ? cart.getItems().size() : 0;
 
+        List<ProductDTO> featuredProducts = productService.getAllActiveProducts();
+        if (featuredProducts == null) {
+            featuredProducts = List.of();
+        }
+
         model.addAttribute("user", buyer);
         model.addAttribute("orders", orders.stream().limit(5).toList());
         model.addAttribute("totalOrders", orders.size());
@@ -76,6 +98,10 @@ public class BuyerController {
         model.addAttribute("addresses", addresses);
         model.addAttribute("cart", cart);
         model.addAttribute("cartCount", cartCount);
+        model.addAttribute("products", featuredProducts);
+        model.addAttribute("featuredProducts", featuredProducts);
+        model.addAttribute("comboDeals", comboDealService.listActiveCombos());
+        model.addAttribute("loyaltyAccount", loyaltyService.getOrCreateAccount(buyer.getUserId()));
         return "buyer/dashboard";
     }
 
@@ -91,18 +117,31 @@ public class BuyerController {
     @PostMapping("/cart/add")
     public String addToCart(@RequestParam Long productId,
                             @RequestParam(defaultValue = "1") Integer quantity,
+                            @RequestParam(required = false) List<String> addons,
                             Authentication authentication,
                             HttpServletRequest request,
                             RedirectAttributes redirectAttributes,
                             Model model) {
         User buyer = currentUserService.requireUser(authentication);
-        CartDTO cart = cartService.addItem(buyer.getUserId(), productId, Math.max(1, quantity));
+        CartDTO cart = cartService.addItem(buyer.getUserId(), productId, Math.max(1, quantity), addons);
         if ("true".equals(request.getHeader("HX-Request"))) {
             model.addAttribute("cartCount", cart.getItems().size());
             model.addAttribute("addedProductId", productId);
             return "fragments/cart-feedback :: addedToast";
         }
         redirectAttributes.addFlashAttribute("message", "Item added to cart.");
+        return "redirect:/buyer/cart";
+    }
+
+    @PostMapping("/cart/add-combo/{comboId}")
+    public String addComboToCart(@PathVariable Long comboId,
+                                 Authentication authentication,
+                                 RedirectAttributes redirectAttributes) {
+        User buyer = currentUserService.requireUser(authentication);
+        ComboDeal deal = comboDealService.getCombo(comboId);
+        cartService.addItem(buyer.getUserId(), deal.getPrimaryProductId(), 1);
+        cartService.addItem(buyer.getUserId(), deal.getSecondaryProductId(), 1);
+        redirectAttributes.addFlashAttribute("message", "Combo '" + deal.getTitle() + "' added to cart with bundle savings!");
         return "redirect:/buyer/cart";
     }
 
@@ -155,12 +194,17 @@ public class BuyerController {
         model.addAttribute("cart", cart);
         model.addAttribute("cartCount", cart.getItems().size());
         model.addAttribute("addresses", addresses);
+        model.addAttribute("slots", slotService.getAvailableSlotsForToday());
+        model.addAttribute("walletBalance", buyer.getCampusWalletBalance() != null ? buyer.getCampusWalletBalance() : BigDecimal.ZERO);
+        model.addAttribute("loyaltyPoints", loyaltyService.getOrCreateAccount(buyer.getUserId()).getPointsBalance());
         model.addAttribute("addressRequest", new AddressRequest());
         return "buyer/checkout";
     }
 
     @PostMapping("/checkout")
     public String placeOrder(@RequestParam(required = false) Long deliveryAddressId,
+                             @RequestParam(required = false) Long slotId,
+                             @RequestParam(defaultValue = "0") Integer redeemPoints,
                              @RequestParam(defaultValue = "COD") String paymentMethod,
                              @RequestParam(required = false) String fullAddress,
                              @RequestParam(required = false) String city,
@@ -180,12 +224,14 @@ public class BuyerController {
                 addrReq.setIsDefault(true);
                 addressId = addressService.addAddress(buyer.getUserId(), addrReq).getAddressId();
             }
-            if (addressId == null) {
-                redirectAttributes.addFlashAttribute("error", "Please select or enter a delivery address.");
+            if (addressId == null && slotId == null) {
+                redirectAttributes.addFlashAttribute("error", "Please select a pickup slot or delivery address.");
                 return "redirect:/buyer/checkout";
             }
             CheckoutRequest req = new CheckoutRequest();
             req.setDeliveryAddressId(addressId);
+            req.setSlotId(slotId);
+            req.setRedeemPoints(redeemPoints);
             req.setPaymentMethod(paymentMethod);
             CheckoutResponse response = checkoutService.placeOrder(buyer.getUserId(), req);
             redirectAttributes.addFlashAttribute("message",
@@ -214,6 +260,30 @@ public class BuyerController {
         return "buyer/order-detail";
     }
 
+    @GetMapping(value = "/orders/{orderId}/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter streamOrderStatus(@PathVariable Long orderId, Authentication authentication) {
+        User buyer = currentUserService.requireUser(authentication);
+        orderService.getOrder(buyer.getUserId(), orderId); // verifies ownership
+        return kitchenSseService.subscribeOrder(orderId);
+    }
+
+    @PostMapping("/orders/{orderId}/review")
+    public String submitReview(@PathVariable Long orderId,
+                               @RequestParam Long productId,
+                               @RequestParam Integer rating,
+                               @RequestParam(required = false) String comment,
+                               Authentication authentication,
+                               RedirectAttributes redirectAttributes) {
+        User buyer = currentUserService.requireUser(authentication);
+        try {
+            reviewService.submitReview(buyer.getUserId(), orderId, productId, rating, comment);
+            redirectAttributes.addFlashAttribute("message", "Thank you for reviewing your dish!");
+        } catch (RuntimeException ex) {
+            redirectAttributes.addFlashAttribute("error", ex.getMessage());
+        }
+        return "redirect:/buyer/orders/" + orderId;
+    }
+
     @PostMapping("/orders/{orderId}/cancel")
     public String cancelOrder(@PathVariable Long orderId,
                               Authentication authentication,
@@ -234,8 +304,23 @@ public class BuyerController {
         model.addAttribute("user", buyer);
         model.addAttribute("addresses", addressService.listAddresses(buyer.getUserId()));
         model.addAttribute("addressRequest", new AddressRequest());
+        model.addAttribute("loyaltyAccount", loyaltyService.getOrCreateAccount(buyer.getUserId()));
         model.addAttribute("cartCount", cartService.getValidatedCart(buyer.getUserId()).getItems().size());
         return "buyer/profile";
+    }
+
+    @PostMapping("/wallet/topup")
+    public String topUpWallet(@RequestParam(defaultValue = "500") BigDecimal amount,
+                              Authentication authentication,
+                              RedirectAttributes redirectAttributes) {
+        User buyer = currentUserService.requireUser(authentication);
+        try {
+            BigDecimal newBal = userService.topUpWallet(buyer.getUserId(), amount);
+            redirectAttributes.addFlashAttribute("message", "Campus Wallet topped up! New balance: ₹" + newBal);
+        } catch (RuntimeException ex) {
+            redirectAttributes.addFlashAttribute("error", ex.getMessage());
+        }
+        return "redirect:/buyer/profile";
     }
 
     @PostMapping("/profile/update")

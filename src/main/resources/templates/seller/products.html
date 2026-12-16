@@ -72,6 +72,37 @@
                 <input type="text" th:field="*{description}" placeholder="Short product description"
                        class="w-full px-3 py-2 text-sm border border-gray-300 bg-white rounded-md"/>
             </div>
+            <div>
+                <label class="block text-xs font-medium text-gray-700 mb-1">Dietary Type</label>
+                <select th:field="*{dietaryType}" class="w-full px-3 py-2 text-sm border border-gray-300 bg-white rounded-md">
+                    <option value="VEG">VEG</option>
+                    <option value="EGG">EGG</option>
+                    <option value="NON_VEG">NON_VEG</option>
+                </select>
+            </div>
+            <div>
+                <label class="block text-xs font-medium text-gray-700 mb-1">Prep Time (mins)</label>
+                <input type="number" min="1" max="120" th:field="*{prepTimeMins}" value="10"
+                       class="w-full px-3 py-2 text-sm border border-gray-300 bg-white rounded-md"/>
+            </div>
+            <div>
+                <label class="block text-xs font-medium text-gray-700 mb-1">Closing Special Discount (%)</label>
+                <input type="number" min="0" max="90" th:field="*{discountPercent}" value="0"
+                       class="w-full px-3 py-2 text-sm border border-gray-300 bg-white rounded-md"/>
+            </div>
+            <div class="flex items-end gap-4 pb-2">
+                <label class="inline-flex items-center gap-1.5 text-xs font-medium text-gray-700">
+                    <input type="checkbox" th:field="*{isRapidReady}"/> Rapid (&le;5m)
+                </label>
+                <label class="inline-flex items-center gap-1.5 text-xs font-medium text-gray-700">
+                    <input type="checkbox" th:field="*{isClosingSpecial}"/> Closing Special
+                </label>
+            </div>
+            <div class="sm:col-span-2 lg:col-span-4">
+                <label class="block text-xs font-medium text-gray-700 mb-1">Customization Add-ons (optional, e.g. Extra Cheese:+20,Peri-Peri Dip:+15)</label>
+                <input type="text" th:field="*{customizationOptions}" placeholder="Extra Cheese:+20,Peri-Peri Dip:+15"
+                       class="w-full px-3 py-2 text-sm border border-gray-300 bg-white rounded-md"/>
+            </div>
             <div class="sm:col-span-2 lg:col-span-4 flex justify-end">
                 <button type="submit" class="px-5 py-2 text-sm font-medium text-white bg-gray-900 hover:bg-gray-800 rounded-md">
                     Add Product
@@ -135,6 +166,49 @@
             </tr>
             </tbody>
         </table>
+    </section>
+
+    <!-- Combo Deals Manager -->
+    <section class="border border-gray-200 rounded-lg p-6 bg-white space-y-5">
+        <div>
+            <h2 class="text-base font-semibold text-gray-900">Combo Meals &amp; Bundle Deals</h2>
+            <p class="text-xs text-gray-500 mt-0.5">Pair two dishes at a discounted bundle price — automatically applied in buyer carts.</p>
+        </div>
+        <form th:action="@{/seller/combos}" method="post" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+            <input type="text" name="title" required placeholder="Combo Title (e.g. Maggi + Cold Coffee)"
+                   class="sm:col-span-2 px-3 py-2 text-sm border border-gray-300 rounded-md"/>
+            <select name="primaryProductId" required class="px-3 py-2 text-sm border border-gray-300 rounded-md bg-white">
+                <option value="">First Item...</option>
+                <option th:each="p : ${products}" th:value="${p.productId}" th:text="${p.productName}"></option>
+            </select>
+            <select name="secondaryProductId" required class="px-3 py-2 text-sm border border-gray-300 rounded-md bg-white">
+                <option value="">Second Item...</option>
+                <option th:each="p : ${products}" th:value="${p.productId}" th:text="${p.productName}"></option>
+            </select>
+            <div class="flex items-center gap-2">
+                <input type="number" step="0.01" min="1" name="comboPrice" required placeholder="Combo ₹"
+                       class="w-full px-3 py-2 text-sm border border-gray-300 rounded-md"/>
+                <button type="submit" class="px-4 py-2 text-sm font-medium text-white bg-gray-900 rounded-md shrink-0">
+                    Create
+                </button>
+            </div>
+        </form>
+
+        <div th:if="${combos != null and !#lists.isEmpty(combos)}" class="divide-y divide-gray-200 border-t border-gray-200 pt-2">
+            <div th:each="c : ${combos}" class="py-3 flex items-center justify-between text-sm">
+                <div>
+                    <p class="font-medium text-gray-900" th:text="${c.title}">Combo</p>
+                    <p class="text-xs text-gray-500">
+                        <span th:text="${c.primaryProductName}">Item 1</span> + <span th:text="${c.secondaryProductName}">Item 2</span>
+                        · Bundle: <strong th:text="'₹' + ${#numbers.formatDecimal(c.comboPrice, 1, 2)}">₹0</strong>
+                    </p>
+                </div>
+                <form th:action="@{/seller/combos/{id}/toggle(id=${c.comboId})}" method="post">
+                    <button type="submit" class="text-xs px-3 py-1 border border-gray-300 rounded hover:bg-gray-50"
+                            th:text="${c.isActive} ? 'Active (Pause)' : 'Paused (Activate)'">Toggle</button>
+                </form>
+            </div>
+        </div>
     </section>
 </main>
 

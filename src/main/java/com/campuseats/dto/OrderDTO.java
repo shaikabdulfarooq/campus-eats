@@ -10,6 +10,14 @@ public class OrderDTO {
     private String orderNumber;
     private Long buyerId;
     private Long deliveryAddressId;
+    private Long slotId;
+    private String slotLabel;
+    private String pickupToken;
+    private String pickupOtp;
+    private String qrCodeBase64;
+    private Integer loyaltyPointsRedeemed;
+    private BigDecimal loyaltyDiscount;
+    private Integer estimatedPrepMins;
     private BigDecimal totalAmount;
     private String orderStatus;
     private String paymentStatus;
@@ -37,4 +45,20 @@ public class OrderDTO {
     public void setSubOrders(List<SellerSubOrderDTO> subOrders) { this.subOrders = subOrders; }
     public boolean isCancellable() { return cancellable; }
     public void setCancellable(boolean cancellable) { this.cancellable = cancellable; }
+    public Long getSlotId() { return slotId; }
+    public void setSlotId(Long slotId) { this.slotId = slotId; }
+    public String getSlotLabel() { return slotLabel; }
+    public void setSlotLabel(String slotLabel) { this.slotLabel = slotLabel; }
+    public String getPickupToken() { return pickupToken; }
+    public void setPickupToken(String pickupToken) { this.pickupToken = pickupToken; }
+    public String getPickupOtp() { return pickupOtp; }
+    public void setPickupOtp(String pickupOtp) { this.pickupOtp = pickupOtp; }
+    public String getQrCodeBase64() { return qrCodeBase64; }
+    public void setQrCodeBase64(String qrCodeBase64) { this.qrCodeBase64 = qrCodeBase64; }
+    public Integer getLoyaltyPointsRedeemed() { return loyaltyPointsRedeemed; }
+    public void setLoyaltyPointsRedeemed(Integer loyaltyPointsRedeemed) { this.loyaltyPointsRedeemed = loyaltyPointsRedeemed; }
+    public BigDecimal getLoyaltyDiscount() { return loyaltyDiscount; }
+    public void setLoyaltyDiscount(BigDecimal loyaltyDiscount) { this.loyaltyDiscount = loyaltyDiscount; }
+    public Integer getEstimatedPrepMins() { return estimatedPrepMins; }
+    public void setEstimatedPrepMins(Integer estimatedPrepMins) { this.estimatedPrepMins = estimatedPrepMins; }
 }

@@ -6,6 +6,7 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 
 @Entity
@@ -51,6 +52,38 @@ public class Product {
     @Column(name = "image_url", length = 500)
     private String imageUrl;
 
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @Column(name = "dietary_type", nullable = false)
+    private DietaryType dietaryType = DietaryType.VEG;
+
+    @Builder.Default
+    @Column(name = "prep_time_mins", nullable = false)
+    private Integer prepTimeMins = 10;
+
+    @Builder.Default
+    @Column(name = "is_rapid_ready", nullable = false)
+    private Boolean isRapidReady = Boolean.FALSE;
+
+    @Builder.Default
+    @Column(name = "rating_average", nullable = false, precision = 3, scale = 2)
+    private BigDecimal ratingAverage = BigDecimal.ZERO;
+
+    @Builder.Default
+    @Column(name = "rating_count", nullable = false)
+    private Integer ratingCount = 0;
+
+    @Builder.Default
+    @Column(name = "discount_percent", nullable = false)
+    private Integer discountPercent = 0;
+
+    @Builder.Default
+    @Column(name = "is_closing_special", nullable = false)
+    private Boolean isClosingSpecial = Boolean.FALSE;
+
+    @Column(name = "customization_options", length = 1000)
+    private String customizationOptions;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "product_status", nullable = false)
     private ProductStatus productStatus;
@@ -69,5 +102,22 @@ public class Product {
 
     public enum ProductStatus {
         ACTIVE, INACTIVE, OUT_OF_STOCK
+    }
+
+    public enum DietaryType {
+        VEG, NON_VEG, EGG
+    }
+
+    @Transient
+    public BigDecimal getEffectivePrice() {
+        if (price == null) {
+            return BigDecimal.ZERO;
+        }
+        int pct = discountPercent != null ? discountPercent : 0;
+        if (pct <= 0) {
+            return price;
+        }
+        return price.multiply(BigDecimal.valueOf(100 - pct))
+                .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
     }
 }

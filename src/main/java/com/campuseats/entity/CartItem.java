@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Entity
@@ -33,6 +34,13 @@ public class CartItem {
 
     @Column(name = "quantity", nullable = false)
     private Integer quantity;
+
+    @Column(name = "selected_addons", length = 500)
+    private String selectedAddons;
+
+    @Builder.Default
+    @Column(name = "addon_price", nullable = false, precision = 12, scale = 2)
+    private BigDecimal addonPrice = BigDecimal.ZERO;
 
     @CreationTimestamp
     @Column(name = "added_at", nullable = false, updatable = false)

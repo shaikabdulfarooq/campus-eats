@@ -7,21 +7,48 @@
 
 <main class="max-w-5xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1">
     <div class="pb-6 border-b border-gray-200">
-        <h1 class="text-2xl font-semibold text-gray-900">Checkout</h1>
-        <p class="text-sm text-gray-500 mt-1">Select a delivery address and payment method to place your order atomically.</p>
+        <h1 class="text-2xl font-semibold text-gray-900">Zero-Commission Checkout</h1>
+        <p class="text-sm text-gray-500 mt-1">Book your class-break pickup slot, redeem loyalty points, and pay transparently.</p>
     </div>
 
     <form th:action="@{/buyer/checkout}" method="post" class="mt-8 grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
         <div class="lg:col-span-2 space-y-6">
-            <!-- Delivery Address -->
+            <!-- 1. Pickup Slot -->
             <section class="border border-gray-200 rounded-lg p-6 bg-white space-y-4">
-                <h2 class="text-base font-semibold text-gray-900">1. Delivery Address</h2>
+                <div class="flex items-center justify-between">
+                    <h2 class="text-base font-semibold text-gray-900">1. Choose Pickup Slot</h2>
+                    <span class="text-xs text-gray-500">Prevents counter rush during breaks</span>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <label th:each="slot,iter : ${slots}"
+                           th:classappend="${slot.status.name() != 'OPEN'} ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer hover:bg-gray-50'"
+                           class="flex items-center justify-between gap-2 p-3 border border-gray-200 rounded-md text-sm">
+                        <span class="flex items-center gap-2.5">
+                            <input type="radio" name="slotId" th:value="${slot.slotId}"
+                                   th:checked="${iter.index == 0 and slot.status.name() == 'OPEN'}"
+                                   th:disabled="${slot.status.name() != 'OPEN'}"/>
+                            <span class="font-medium text-gray-900" th:text="${slot.label}">ASAP</span>
+                        </span>
+                        <span class="text-xs px-2 py-0.5 rounded bg-gray-100 text-gray-700"
+                              th:text="${slot.status.name() == 'OPEN'} ? (${slot.remainingCapacity} + ' left') : 'FULL'">25 left</span>
+                    </label>
+                </div>
+            </section>
+
+            <!-- 2. Campus Location / Delivery Address (Optional) -->
+            <section class="border border-gray-200 rounded-lg p-6 bg-white space-y-4">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-base font-semibold text-gray-900">2. Campus Drop / Address (Optional for Counter Pickup)</h2>
+                </div>
 
                 <div th:unless="${#lists.isEmpty(addresses)}" class="space-y-2.5">
+                    <label class="flex items-center gap-3 p-3 border border-gray-200 rounded-md cursor-pointer hover:bg-gray-50 text-sm">
+                        <input type="radio" name="deliveryAddressId" value="" checked/>
+                        <span class="font-medium text-gray-900">Counter Pickup (Scan QR at Canteen Stall)</span>
+                    </label>
                     <label th:each="addr : ${addresses}"
                            class="flex items-start gap-3 p-3.5 border border-gray-200 rounded-md cursor-pointer hover:bg-gray-50">
-                        <input type="radio" name="deliveryAddressId" th:value="${addr.addressId}"
-                               th:checked="${addr.isDefault}" class="mt-1"/>
+                        <input type="radio" name="deliveryAddressId" th:value="${addr.addressId}" class="mt-1"/>
                         <div class="text-sm">
                             <p class="font-medium text-gray-900" th:text="${addr.fullAddress}">123 Campus Way</p>
                             <p class="text-gray-500">
@@ -34,41 +61,60 @@
                 </div>
 
                 <div class="pt-3 border-t border-gray-100">
-                    <p class="text-xs font-medium uppercase tracking-wider text-gray-500 mb-3"
-                       th:text="${#lists.isEmpty(addresses)} ? 'Enter Delivery Address' : 'Or enter a new address'">
-                        Enter Delivery Address
-                    </p>
+                    <p class="text-xs font-medium uppercase tracking-wider text-gray-500 mb-3">Or add a campus hostel / block address</p>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div class="sm:col-span-2">
-                            <input type="text" name="fullAddress" placeholder="Street / Dorm / Building & Room"
-                                   th:required="${#lists.isEmpty(addresses)}"
+                            <input type="text" name="fullAddress" placeholder="Hostel / Block / Room (optional)"
                                    class="w-full px-3 py-2 text-sm border border-gray-300 rounded-md focus:outline-none focus:border-gray-900"/>
                         </div>
-                        <input type="text" name="city" placeholder="City" th:required="${#lists.isEmpty(addresses)}"
+                        <input type="text" name="city" placeholder="Campus / City (optional)"
                                class="px-3 py-2 text-sm border border-gray-300 rounded-md focus:outline-none focus:border-gray-900"/>
-                        <input type="text" name="state" placeholder="State / Province"
-                               class="px-3 py-2 text-sm border border-gray-300 rounded-md focus:outline-none focus:border-gray-900"/>
-                        <input type="text" name="postalCode" placeholder="Postal Code"
+                        <input type="text" name="state" placeholder="State (optional)"
                                class="px-3 py-2 text-sm border border-gray-300 rounded-md focus:outline-none focus:border-gray-900"/>
                     </div>
                 </div>
             </section>
 
-            <!-- Payment Method -->
+            <!-- 3. Loyalty Points -->
+            <section th:if="${loyaltyPoints != null and loyaltyPoints > 0}"
+                     class="border border-gray-200 rounded-lg p-6 bg-white space-y-3">
+                <h2 class="text-base font-semibold text-gray-900">3. Redeem Campus Loyalty Points</h2>
+                <p class="text-xs text-gray-500">
+                    You have <strong th:text="${loyaltyPoints}">0</strong> points (1 point = ₹1 instant discount).
+                </p>
+                <div class="flex items-center gap-3">
+                    <input type="number" name="redeemPoints" min="0" th:max="${loyaltyPoints}" value="0"
+                           class="w-32 px-3 py-2 text-sm border border-gray-300 rounded-md"/>
+                    <span class="text-xs text-gray-500">points to apply</span>
+                </div>
+            </section>
+
+            <!-- 4. Payment Method -->
             <section class="border border-gray-200 rounded-lg p-6 bg-white space-y-3">
-                <h2 class="text-base font-semibold text-gray-900">2. Payment Method</h2>
+                <h2 class="text-base font-semibold text-gray-900">4. Payment Method</h2>
+                <label class="flex items-center justify-between gap-3 p-3.5 border border-gray-200 rounded-md cursor-pointer hover:bg-gray-50">
+                    <span class="flex items-center gap-3">
+                        <input type="radio" name="paymentMethod" value="CAMPUS_WALLET"/>
+                        <div class="text-sm">
+                            <p class="font-medium text-gray-900">Campus Wallet (Instant Confirm)</p>
+                            <p class="text-gray-500">Zero transaction delay at counter.</p>
+                        </div>
+                    </span>
+                    <span class="text-xs font-semibold px-2.5 py-1 rounded bg-gray-100 text-gray-900"
+                          th:text="'Bal: ₹' + ${#numbers.formatDecimal(walletBalance ?: 0, 1, 2)}">Bal: ₹0.00</span>
+                </label>
                 <label class="flex items-center gap-3 p-3.5 border border-gray-200 rounded-md cursor-pointer hover:bg-gray-50">
                     <input type="radio" name="paymentMethod" value="COD" checked/>
                     <div class="text-sm">
-                        <p class="font-medium text-gray-900">Cash on Delivery (COD)</p>
-                        <p class="text-gray-500">Pay upon campus delivery.</p>
+                        <p class="font-medium text-gray-900">Pay at Counter / COD</p>
+                        <p class="text-gray-500">Pay via UPI or cash when collecting your order.</p>
                     </div>
                 </label>
                 <label class="flex items-center gap-3 p-3.5 border border-gray-200 rounded-md cursor-pointer hover:bg-gray-50">
-                    <input type="radio" name="paymentMethod" value="ONLINE_PENDING"/>
+                    <input type="radio" name="paymentMethod" value="ONLINE_VERIFIED"/>
                     <div class="text-sm">
-                        <p class="font-medium text-gray-900">Online Payment (Pay Later / Gateway Hook)</p>
-                        <p class="text-gray-500">Creates a pending online payment record for verification.</p>
+                        <p class="font-medium text-gray-900">Instant UPI / Online Verified</p>
+                        <p class="text-gray-500">Immediate order confirmation for express pickup.</p>
                     </div>
                 </label>
             </section>
@@ -89,12 +135,22 @@
                         </div>
                         <div class="min-w-0">
                             <p class="font-medium text-gray-900 truncate" th:text="${item.productName}">Item</p>
+                            <p th:if="${item.selectedAddons != null}" class="text-[11px] text-gray-500 truncate" th:text="${item.selectedAddons}"></p>
                             <p class="text-xs text-gray-500">Qty: <span th:text="${item.quantity}">1</span></p>
                         </div>
                     </div>
                     <span class="font-medium text-gray-900 shrink-0"
                           th:text="'₹' + ${#numbers.formatDecimal(item.subtotal, 1, 2)}">₹0.00</span>
                 </div>
+            </div>
+            <div th:if="${cart.comboDiscount != null and cart.comboDiscount.compareTo(T(java.math.BigDecimal).ZERO) > 0}"
+                 class="flex justify-between text-xs text-emerald-700 font-medium">
+                <span>Combo Bundle Savings</span>
+                <span th:text="'-₹' + ${#numbers.formatDecimal(cart.comboDiscount, 1, 2)}">-₹0.00</span>
+            </div>
+            <div class="flex justify-between text-xs text-gray-500">
+                <span>Platform Commission &amp; Packaging</span>
+                <span>₹0.00</span>
             </div>
             <div class="pt-3 border-t border-gray-200 flex justify-between text-base font-semibold text-gray-900">
                 <span>Total</span>

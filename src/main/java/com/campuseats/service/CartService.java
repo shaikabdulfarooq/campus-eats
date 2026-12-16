@@ -2,6 +2,7 @@ package com.campuseats.service;
 
 import com.campuseats.dto.CartDTO;
 import com.campuseats.dto.CartItemDTO;
+import com.campuseats.dto.ProductDTO;
 import com.campuseats.entity.Cart;
 import com.campuseats.entity.CartItem;
 import com.campuseats.entity.Product;
@@ -19,7 +20,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @Service
@@ -30,15 +34,47 @@ public class CartService {
     private final CartItemRepository cartItemRepository;
     private final ProductRepository productRepository;
     private final UserRepository userRepository;
+    private final ComboDealService comboDealService;
 
     @Transactional
     public CartDTO addItem(Long buyerId, Long productId, Integer quantity) {
+        return addItem(buyerId, productId, quantity, null);
+    }
+
+    @Transactional
+    public CartDTO addItem(Long buyerId, Long productId, Integer quantity, List<String> selectedAddons) {
         requireBuyer(buyerId);
         Product product = productRepository.findById(productId)
                 .orElseThrow(() -> new ResourceNotFoundException("Product " + productId + " not found"));
         if (product.getProductStatus() != Product.ProductStatus.ACTIVE) {
             throw new InsufficientStockException(product.getProductName(), 0, 0);
         }
+
+        // Compute server-verified addon price from product's customizationOptions
+        List<ProductDTO.AddonOption> allowed = ProductDTO.parseOptions(product.getCustomizationOptions());
+        List<String> validAddonNames = new ArrayList<>();
+        BigDecimal addonPrice = BigDecimal.ZERO;
+        if (selectedAddons != null && !selectedAddons.isEmpty() && !allowed.isEmpty()) {
+            for (String chosen : selectedAddons) {
+                allowed.stream()
+                        .filter(opt -> opt.name().equalsIgnoreCase(chosen.trim())
+                                || opt.rawToken().equalsIgnoreCase(chosen.trim()))
+                        .findFirst()
+                        .ifPresent(opt -> {
+                            if (!validAddonNames.contains(opt.name())) {
+                                validAddonNames.add(opt.name());
+                            }
+                        });
+            }
+            for (String name : validAddonNames) {
+                addonPrice = addonPrice.add(allowed.stream()
+                        .filter(o -> o.name().equals(name))
+                        .map(ProductDTO.AddonOption::price)
+                        .findFirst()
+                        .orElse(BigDecimal.ZERO));
+            }
+        }
+        String addonsStr = validAddonNames.isEmpty() ? null : String.join(", ", validAddonNames);
 
         Cart cart = cartRepository.findByBuyerId(buyerId)
                 .map(c -> {
@@ -53,12 +89,18 @@ public class CartService {
         CartItem existing = cartItemRepository.findByCartIdAndProductId(cart.getCartId(), productId).orElse(null);
         if (existing != null) {
             existing.setQuantity(existing.getQuantity() + quantity);
+            if (addonsStr != null) {
+                existing.setSelectedAddons(addonsStr);
+                existing.setAddonPrice(addonPrice);
+            }
             cartItemRepository.save(existing);
         } else {
             CartItem item = CartItem.builder()
                     .cartId(cart.getCartId())
                     .productId(productId)
                     .quantity(quantity)
+                    .selectedAddons(addonsStr)
+                    .addonPrice(addonPrice)
                     .build();
             cartItemRepository.save(item);
         }
@@ -102,19 +144,29 @@ public class CartService {
             return new CartDTO();
         }
         List<CartItem> items = cartItemRepository.findByCartIdOrderByAddedAtAsc(cart.getCartId());
+        Map<Long, Product> productMap = new HashMap<>();
         List<CartItemDTO> itemDTOs = items.stream()
                 .map(item -> {
                     Product product = productRepository.findById(item.getProductId()).orElse(null);
+                    if (product != null) {
+                        productMap.put(product.getProductId(), product);
+                    }
                     CartItemDTO dto = new CartItemDTO();
                     dto.setCartItemId(item.getCartItemId());
                     dto.setProductId(item.getProductId());
                     dto.setQuantity(item.getQuantity());
+                    dto.setSelectedAddons(item.getSelectedAddons());
+                    BigDecimal addonPrice = item.getAddonPrice() != null ? item.getAddonPrice() : BigDecimal.ZERO;
+                    dto.setAddonPrice(addonPrice);
                     if (product != null) {
                         dto.setProductName(product.getProductName());
                         dto.setCategory(product.getCategory());
                         dto.setImageUrl(product.getImageUrl());
-                        dto.setDbPrice(product.getPrice());
+                        BigDecimal unitEffective = product.getEffectivePrice().add(addonPrice);
+                        dto.setDbPrice(unitEffective);
                         dto.setDbAvailableQuantity(product.getAvailableQuantity());
+                        dto.setDiscountPercent(product.getDiscountPercent() != null ? product.getDiscountPercent() : 0);
+                        dto.setClosingSpecial(Boolean.TRUE.equals(product.getIsClosingSpecial()));
                         dto.setStockOk(product.getProductStatus() == Product.ProductStatus.ACTIVE
                                 && product.getAvailableQuantity() != null
                                 && product.getAvailableQuantity() >= item.getQuantity());
@@ -126,13 +178,19 @@ public class CartService {
                     return dto;
                 })
                 .collect(Collectors.toList());
+        BigDecimal subtotalBeforeDiscount = itemDTOs.stream()
+                .map(CartItemDTO::getSubtotal)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal comboDiscount = comboDealService.computeComboDiscount(items, productMap);
+        BigDecimal finalTotal = subtotalBeforeDiscount.subtract(comboDiscount).max(BigDecimal.ZERO);
+
         CartDTO dto = new CartDTO();
         dto.setCartId(cart.getCartId());
         dto.setBuyerId(buyerId);
         dto.setItems(itemDTOs);
-        dto.setTotal(itemDTOs.stream()
-                .map(CartItemDTO::getSubtotal)
-                .reduce(BigDecimal.ZERO, BigDecimal::add));
+        dto.setSubtotalBeforeDiscount(subtotalBeforeDiscount);
+        dto.setComboDiscount(comboDiscount);
+        dto.setTotal(finalTotal);
         dto.setHasStaleItems(itemDTOs.stream().anyMatch(i -> !i.isStockOk() || i.isPriceChanged()));
         return dto;
     }

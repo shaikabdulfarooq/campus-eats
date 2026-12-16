@@ -15,5 +15,9 @@ public interface OrderRepository extends BaseOrderRepository {
 
     Optional<Order> findByOrderIdAndBuyerId(Long orderId, Long buyerId);
 
+    Optional<Order> findByPickupToken(String pickupToken);
+
+    Optional<Order> findByPickupOtp(String pickupOtp);
+
     boolean existsByOrderNumber(String orderNumber);
 }

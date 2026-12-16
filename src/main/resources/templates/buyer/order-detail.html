@@ -12,12 +12,15 @@
             <div>
                 <h1 class="text-2xl font-semibold text-gray-900">Order <span th:text="${order.orderNumber}">CE-001</span></h1>
                 <p class="text-sm text-gray-500 mt-1">
-                    Placed on <span th:text="${#temporals.format(order.createdAt, 'yyyy-MM-dd HH:mm')}"></span>
+                    Placed on <span th:text="${order.createdAt != null ? #temporals.format(order.createdAt, 'yyyy-MM-dd HH:mm') : ''}"></span>
                     · Payment: <span th:text="${order.paymentStatus}">PENDING</span>
+                    <span th:if="${order.slotLabel != null}"> · Slot: <strong th:text="${order.slotLabel}">ASAP</strong></span>
+                    <span th:if="${order.estimatedPrepMins != null}"> · Est. Prep: <strong th:text="${order.estimatedPrepMins} + ' mins'">10 mins</strong></span>
                 </p>
             </div>
             <div class="flex items-center gap-3">
-                <span class="text-xs px-3 py-1 rounded-full bg-gray-100 border border-gray-200 font-medium text-gray-900"
+                <span id="live-order-status"
+                      class="text-xs px-3 py-1 rounded-full bg-gray-100 border border-gray-200 font-medium text-gray-900"
                       th:text="${order.orderStatus}">PENDING</span>
                 <form th:if="${order.cancellable}" th:action="@{/buyer/orders/{id}/cancel(id=${order.orderId})}" method="post">
                     <button type="submit"
@@ -29,43 +32,101 @@
         </div>
     </div>
 
+    <!-- Counter Pickup QR & OTP -->
+    <section th:if="${order.qrCodeBase64 != null}"
+             class="border border-gray-200 rounded-lg p-6 bg-gray-50 flex flex-col sm:flex-row items-center justify-between gap-6">
+        <div class="space-y-2">
+            <span class="text-xs font-semibold uppercase tracking-wider text-gray-500">Counter Pickup Pass</span>
+            <h2 class="text-lg font-semibold text-gray-900">Show QR Code or 6-Digit OTP at Stall</h2>
+            <p class="text-sm text-gray-600">
+                Pickup OTP: <span class="font-mono font-bold text-base px-2.5 py-1 bg-white border border-gray-300 rounded text-gray-900"
+                                  th:text="${order.pickupOtp}">123456</span>
+            </p>
+            <p class="text-xs text-gray-500">Live updates enabled — this page refreshes automatically when kitchen status changes.</p>
+        </div>
+        <div class="p-2 bg-white border border-gray-200 rounded-lg shrink-0">
+            <img th:src="${order.qrCodeBase64}" alt="Pickup QR Code" class="w-40 h-40"/>
+        </div>
+    </section>
+
     <!-- Seller Sub-Orders -->
     <div class="space-y-4">
         <div th:each="sub : ${order.subOrders}" class="border border-gray-200 rounded-lg bg-white overflow-hidden">
             <div class="px-5 py-3.5 bg-gray-50 border-b border-gray-200 flex items-center justify-between">
                 <div class="text-sm font-medium text-gray-900">
-                    Seller: <span th:text="${sub.sellerName}">Seller</span>
+                    Stall: <span th:text="${sub.sellerName}">Seller</span>
                 </div>
                 <div class="flex items-center gap-3">
                     <span class="text-xs px-2.5 py-0.5 rounded-full bg-white border border-gray-200 font-medium text-gray-800"
                           th:text="${sub.subOrderStatus}">PENDING</span>
                     <span class="text-sm font-semibold text-gray-900"
-                          th:text="'$' + ${#numbers.formatDecimal(sub.totalAmount, 1, 2)}">$0.00</span>
+                          th:text="'₹' + ${#numbers.formatDecimal(sub.totalAmount, 1, 2)}">₹0.00</span>
                 </div>
             </div>
             <div class="divide-y divide-gray-200">
-                <div th:each="item : ${sub.items}" class="px-5 py-3 flex items-center justify-between text-sm">
+                <div th:each="item : ${sub.items}" class="px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm">
                     <div>
                         <p class="font-medium text-gray-900" th:text="${item.productName}">Product</p>
+                        <p th:if="${item.selectedAddons != null and !#strings.isEmpty(item.selectedAddons)}"
+                           class="text-xs text-gray-500">Add-ons: <span th:text="${item.selectedAddons}"></span></p>
                         <p class="text-xs text-gray-500">
                             Qty: <span th:text="${item.quantity}">1</span>
-                            × <span th:text="'$' + ${#numbers.formatDecimal(item.unitPrice, 1, 2)}">$0.00</span>
+                            × <span th:text="'₹' + ${#numbers.formatDecimal(item.unitPrice, 1, 2)}">₹0.00</span>
                         </p>
                     </div>
-                    <span class="font-medium text-gray-900"
-                          th:text="'$' + ${#numbers.formatDecimal(item.subtotal, 1, 2)}">$0.00</span>
+                    <div class="flex items-center gap-4">
+                        <span class="font-medium text-gray-900"
+                              th:text="'₹' + ${#numbers.formatDecimal(item.subtotal, 1, 2)}">₹0.00</span>
+
+                        <!-- Verified-Purchase Review Form when COLLECTED / DELIVERED -->
+                        <form th:if="${order.orderStatus == 'COLLECTED' or order.orderStatus == 'DELIVERED'}"
+                              th:action="@{/buyer/orders/{id}/review(id=${order.orderId})}" method="post"
+                              class="flex items-center gap-2">
+                            <input type="hidden" name="productId" th:value="${item.productId}"/>
+                            <select name="rating" class="px-2 py-1 text-xs border border-gray-300 rounded bg-white">
+                                <option value="5">★ 5</option>
+                                <option value="4">★ 4</option>
+                                <option value="3">★ 3</option>
+                                <option value="2">★ 2</option>
+                                <option value="1">★ 1</option>
+                            </select>
+                            <input type="text" name="comment" placeholder="Quick review..."
+                                   class="px-2 py-1 text-xs border border-gray-300 rounded w-32"/>
+                            <button type="submit"
+                                    class="px-2.5 py-1 text-xs font-medium text-white bg-gray-900 rounded hover:bg-gray-800">
+                                Rate
+                            </button>
+                        </form>
+                    </div>
                 </div>
             </div>
         </div>
     </div>
 
-    <div class="border border-gray-200 rounded-lg p-5 bg-gray-50 flex items-center justify-between">
-        <span class="text-base font-semibold text-gray-900">Grand Total</span>
-        <span class="text-xl font-semibold text-gray-900"
-              th:text="'$' + ${#numbers.formatDecimal(order.totalAmount, 1, 2)}">$0.00</span>
+    <div class="border border-gray-200 rounded-lg p-5 bg-gray-50 space-y-2">
+        <div th:if="${order.loyaltyDiscount != null and order.loyaltyDiscount.compareTo(T(java.math.BigDecimal).ZERO) > 0}"
+             class="flex items-center justify-between text-xs text-emerald-700 font-medium">
+            <span>Loyalty Points Redeemed (<span th:text="${order.loyaltyPointsRedeemed}">0</span> pts)</span>
+            <span th:text="'-₹' + ${#numbers.formatDecimal(order.loyaltyDiscount, 1, 2)}">-₹0.00</span>
+        </div>
+        <div class="flex items-center justify-between">
+            <span class="text-base font-semibold text-gray-900">Grand Total</span>
+            <span class="text-xl font-semibold text-gray-900"
+                  th:text="'₹' + ${#numbers.formatDecimal(order.totalAmount, 1, 2)}">₹0.00</span>
+        </div>
     </div>
 </main>
 
 <footer th:replace="~{fragments/layout :: footer}"></footer>
+<script th:inline="javascript">
+    (function () {
+        const orderId = /*[[${order.orderId}]]*/ null;
+        if (!orderId || typeof EventSource === 'undefined') return;
+        const es = new EventSource('/buyer/orders/' + orderId + '/stream');
+        es.addEventListener('status-changed', function () {
+            window.location.reload();
+        });
+    })();
+</script>
 </body>
 </html>

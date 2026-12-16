@@ -9,6 +9,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+
 @Service
 @RequiredArgsConstructor
 public class UserService {
@@ -45,5 +47,26 @@ public class UserService {
         }
         user.setPasswordHash(passwordEncoder.encode(newPassword));
         userRepository.save(user);
+    }
+
+    @Transactional
+    public BigDecimal topUpWallet(Long userId, BigDecimal amount) {
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("Top-up amount must be positive.");
+        }
+        User user = getById(userId);
+        BigDecimal current = user.getCampusWalletBalance() != null ? user.getCampusWalletBalance() : BigDecimal.ZERO;
+        user.setCampusWalletBalance(current.add(amount));
+        userRepository.save(user);
+        return user.getCampusWalletBalance();
+    }
+
+    @Transactional
+    public boolean toggleKitchenRushMode(Long sellerId) {
+        User seller = getById(sellerId);
+        boolean next = !Boolean.TRUE.equals(seller.getKitchenRushMode());
+        seller.setKitchenRushMode(next);
+        userRepository.save(seller);
+        return next;
     }
 }

@@ -40,6 +40,12 @@ public class ProductService {
                 .availableQuantity(request.getAvailableQuantity())
                 .category(request.getCategory())
                 .imageUrl(request.getImageUrl())
+                .dietaryType(request.getDietaryType() != null ? request.getDietaryType() : Product.DietaryType.VEG)
+                .prepTimeMins(request.getPrepTimeMins() != null ? request.getPrepTimeMins() : 10)
+                .isRapidReady(Boolean.TRUE.equals(request.getIsRapidReady()))
+                .discountPercent(request.getDiscountPercent() != null ? request.getDiscountPercent() : 0)
+                .isClosingSpecial(Boolean.TRUE.equals(request.getIsClosingSpecial()))
+                .customizationOptions(request.getCustomizationOptions())
                 .productStatus(request.getProductStatus() != null
                         ? request.getProductStatus() : Product.ProductStatus.ACTIVE)
                 .build();
@@ -60,6 +66,22 @@ public class ProductService {
         product.setAvailableQuantity(request.getAvailableQuantity());
         product.setCategory(request.getCategory());
         product.setImageUrl(request.getImageUrl());
+        if (request.getDietaryType() != null) {
+            product.setDietaryType(request.getDietaryType());
+        }
+        if (request.getPrepTimeMins() != null) {
+            product.setPrepTimeMins(request.getPrepTimeMins());
+        }
+        if (request.getIsRapidReady() != null) {
+            product.setIsRapidReady(request.getIsRapidReady());
+        }
+        if (request.getDiscountPercent() != null) {
+            product.setDiscountPercent(request.getDiscountPercent());
+        }
+        if (request.getIsClosingSpecial() != null) {
+            product.setIsClosingSpecial(request.getIsClosingSpecial());
+        }
+        product.setCustomizationOptions(request.getCustomizationOptions());
         product.setProductStatus(request.getProductStatus() != null ? request.getProductStatus()
                 : (request.getAvailableQuantity() == 0
                         ? Product.ProductStatus.OUT_OF_STOCK : Product.ProductStatus.ACTIVE));
@@ -122,20 +144,52 @@ public class ProductService {
                 .toList();
     }
 
-    public Page<ProductDTO> listActiveProducts(String keyword, String category, Pageable pageable) {
-        List<Product> products = productRepository
-                .findByProductStatusAndAvailableQuantityGreaterThan(Product.ProductStatus.ACTIVE, 0, pageable)
-                .stream()
-                .filter(p -> (keyword == null || keyword.isBlank()
-                        || p.getProductName().toLowerCase().contains(keyword.toLowerCase()))
-                        && (category == null || category.isBlank()
-                        || category.equalsIgnoreCase(p.getCategory())))
+    public List<ProductDTO> getAllActiveProducts() {
+        return productRepository.findByProductStatusOrderByCreatedAtDesc(Product.ProductStatus.ACTIVE).stream()
+                .filter(p -> p.getAvailableQuantity() != null && p.getAvailableQuantity() > 0)
+                .map(ProductDTO::from)
                 .toList();
-        int start = (int) Math.min(pageable.getOffset(), products.size());
-        int end = (int) Math.min(start + pageable.getPageSize(), products.size());
-        List<ProductDTO> content = products.subList(start, end).stream()
-                .map(ProductDTO::from).toList();
-        return new org.springframework.data.domain.PageImpl<>(content, pageable, products.size());
+    }
+
+    public Page<ProductDTO> listActiveProducts(String keyword, String category, Pageable pageable) {
+        return listActiveProducts(keyword, category, null, null, null, pageable);
+    }
+
+    public Page<ProductDTO> listActiveProducts(String keyword, String category, String dietary,
+                                               Boolean rapidOnly, String sort, Pageable pageable) {
+        String trimmedKeyword = keyword != null ? keyword.trim().toLowerCase() : "";
+        String trimmedCategory = category != null ? category.trim() : "";
+        String trimmedDietary = dietary != null ? dietary.trim().toUpperCase() : "";
+
+        java.util.stream.Stream<Product> stream = productRepository
+                .findByProductStatusOrderByCreatedAtDesc(Product.ProductStatus.ACTIVE)
+                .stream()
+                .filter(p -> p.getAvailableQuantity() != null && p.getAvailableQuantity() > 0)
+                .filter(p -> trimmedKeyword.isEmpty()
+                        || p.getProductName().toLowerCase().contains(trimmedKeyword)
+                        || (p.getDescription() != null && p.getDescription().toLowerCase().contains(trimmedKeyword)))
+                .filter(p -> trimmedCategory.isEmpty()
+                        || trimmedCategory.equalsIgnoreCase(p.getCategory()))
+                .filter(p -> trimmedDietary.isEmpty()
+                        || (p.getDietaryType() != null && trimmedDietary.equalsIgnoreCase(p.getDietaryType().name())))
+                .filter(p -> !Boolean.TRUE.equals(rapidOnly) || Boolean.TRUE.equals(p.getIsRapidReady()));
+
+        if ("price_asc".equalsIgnoreCase(sort)) {
+            stream = stream.sorted(java.util.Comparator.comparing(Product::getEffectivePrice));
+        } else if ("top_rated".equalsIgnoreCase(sort)) {
+            stream = stream.sorted(java.util.Comparator
+                    .comparing((Product p) -> p.getRatingAverage() != null ? p.getRatingAverage() : BigDecimal.ZERO)
+                    .reversed());
+        }
+
+        List<Product> filtered = stream.toList();
+
+        int start = (int) Math.min(pageable.getOffset(), filtered.size());
+        int end = (int) Math.min(start + pageable.getPageSize(), filtered.size());
+        List<ProductDTO> content = filtered.subList(start, end).stream()
+                .map(ProductDTO::from)
+                .toList();
+        return new org.springframework.data.domain.PageImpl<>(content, pageable, filtered.size());
     }
 
     private void requireSeller(Long sellerId) {

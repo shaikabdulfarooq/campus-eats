@@ -36,8 +36,25 @@ public class Order {
     @Column(name = "buyer_id", nullable = false)
     private Long buyerId;
 
-    @Column(name = "delivery_address_id", nullable = false)
+    @Column(name = "delivery_address_id")
     private Long deliveryAddressId;
+
+    @Column(name = "slot_id")
+    private Long slotId;
+
+    @Column(name = "pickup_token", length = 64)
+    private String pickupToken;
+
+    @Column(name = "pickup_otp", length = 12)
+    private String pickupOtp;
+
+    @Builder.Default
+    @Column(name = "loyalty_points_redeemed", nullable = false)
+    private Integer loyaltyPointsRedeemed = 0;
+
+    @Builder.Default
+    @Column(name = "loyalty_discount", nullable = false, precision = 12, scale = 2)
+    private BigDecimal loyaltyDiscount = BigDecimal.ZERO;
 
     @Column(name = "total_amount", nullable = false, precision = 12, scale = 2)
     private BigDecimal totalAmount;
@@ -64,7 +81,8 @@ public class Order {
     private List<SellerSubOrder> subOrders = new ArrayList<>();
 
     public enum OrderStatus {
-        PENDING, CONFIRMED, PROCESSING, SHIPPED, OUT_FOR_DELIVERY, DELIVERED, CANCELLED, FAILED
+        PENDING, CONFIRMED, PREPARING, READY_FOR_PICKUP, COLLECTED,
+        PROCESSING, SHIPPED, OUT_FOR_DELIVERY, DELIVERED, CANCELLED, FAILED
     }
 
     public enum PaymentStatus {

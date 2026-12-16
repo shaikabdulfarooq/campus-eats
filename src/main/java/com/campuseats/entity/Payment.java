@@ -42,7 +42,7 @@ public class Payment {
     private LocalDateTime createdAt;
 
     public enum PaymentMethod {
-        COD, ONLINE_PENDING, ONLINE_VERIFIED
+        COD, CAMPUS_WALLET, ONLINE_PENDING, ONLINE_VERIFIED
     }
 
     public enum PaymentStatus {

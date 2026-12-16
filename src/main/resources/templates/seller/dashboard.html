@@ -9,32 +9,40 @@
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-gray-200">
         <div>
             <h1 class="text-2xl font-semibold text-gray-900">Seller Dashboard</h1>
-            <p class="text-sm text-gray-500 mt-1">Manage your inventory, monitor low stock, and fulfill incoming orders.</p>
+            <p class="text-sm text-gray-500 mt-1">Monitor live kitchen demand, peak hours, closing specials, and low stock.</p>
         </div>
-        <div class="flex items-center gap-3">
+        <div class="flex flex-wrap items-center gap-3">
+            <form th:action="@{/seller/rush-toggle}" method="post" class="inline">
+                <button type="submit"
+                        th:classappend="${kitchenRushMode} ? 'bg-amber-600 text-white border-amber-600 hover:bg-amber-700' : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'"
+                        class="px-4 py-2 text-sm font-medium border rounded-md transition-colors">
+                    <span th:text="${kitchenRushMode} ? 'Kitchen Rush Mode: ON (+10m)' : 'Kitchen Rush Mode: OFF'">Kitchen Rush Mode: OFF</span>
+                </button>
+            </form>
             <a th:href="@{/seller/products}" class="px-4 py-2 text-sm font-medium text-white bg-gray-900 hover:bg-gray-800 rounded-md">
                 Manage Inventory
             </a>
             <a th:href="@{/seller/orders}" class="px-4 py-2 text-sm font-medium text-gray-700 border border-gray-300 hover:bg-gray-50 rounded-md">
-                Incoming Orders
+                Live KDS Queue
             </a>
         </div>
     </div>
 
     <!-- KPI Cards -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4">
+        <div class="border border-gray-200 rounded-lg p-5 bg-gray-50">
+            <p class="text-xs font-medium uppercase tracking-wider text-gray-500">Today's Revenue</p>
+            <p class="text-2xl font-semibold text-gray-900 mt-2"
+               th:text="'₹' + ${#numbers.formatDecimal(analytics?.todaysRevenue ?: 0, 1, 2)}">₹0.00</p>
+        </div>
         <div class="border border-gray-200 rounded-lg p-5 bg-gray-50">
             <p class="text-xs font-medium uppercase tracking-wider text-gray-500">Total Revenue</p>
             <p class="text-2xl font-semibold text-gray-900 mt-2"
                th:text="'₹' + ${#numbers.formatDecimal(analytics?.totalRevenue ?: 0, 1, 2)}">₹0.00</p>
         </div>
         <div class="border border-gray-200 rounded-lg p-5 bg-gray-50">
-            <p class="text-xs font-medium uppercase tracking-wider text-gray-500">Total Sub-Orders</p>
-            <p class="text-2xl font-semibold text-gray-900 mt-2" th:text="${analytics?.totalOrders ?: 0}">0</p>
-        </div>
-        <div class="border border-gray-200 rounded-lg p-5 bg-gray-50">
-            <p class="text-xs font-medium uppercase tracking-wider text-gray-500">Pending Fulfillment</p>
-            <p class="text-2xl font-semibold text-gray-900 mt-2" th:text="${analytics?.pendingOrders ?: 0}">0</p>
+            <p class="text-xs font-medium uppercase tracking-wider text-gray-500">Active Queue</p>
+            <p class="text-2xl font-semibold text-gray-900 mt-2" th:text="${analytics?.activeQueue ?: 0}">0</p>
         </div>
         <div class="border border-gray-200 rounded-lg p-5 bg-gray-50">
             <p class="text-xs font-medium uppercase tracking-wider text-gray-500">Active Products</p>
@@ -44,6 +52,48 @@
             <p class="text-xs font-medium uppercase tracking-wider text-gray-500">Low Stock (&le;5)</p>
             <p class="text-2xl font-semibold text-gray-900 mt-2" th:text="${analytics?.lowStockProducts ?: 0}">0</p>
         </div>
+        <div class="border border-gray-200 rounded-lg p-5 bg-gray-50">
+            <p class="text-xs font-medium uppercase tracking-wider text-gray-500">Waste Saved</p>
+            <p class="text-2xl font-semibold text-gray-900 mt-2"
+               th:text="'₹' + ${#numbers.formatDecimal(analytics?.wasteSavedAmount ?: 0, 1, 2)}">₹0.00</p>
+        </div>
+    </div>
+
+    <!-- Top Selling & Peak Hours -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <section class="border border-gray-200 rounded-lg bg-white overflow-hidden">
+            <div class="px-6 py-4 border-b border-gray-200">
+                <h2 class="text-base font-semibold text-gray-900">Top-Selling Items</h2>
+            </div>
+            <div th:if="${analytics?.topSellingItems == null or #lists.isEmpty(analytics.topSellingItems)}"
+                 class="p-8 text-center text-sm text-gray-500">No sales data yet.</div>
+            <div th:unless="${analytics?.topSellingItems == null or #lists.isEmpty(analytics.topSellingItems)}"
+                 class="divide-y divide-gray-200">
+                <div th:each="item : ${analytics.topSellingItems}" class="px-6 py-3 flex items-center justify-between text-sm">
+                    <span class="font-medium text-gray-900" th:text="${item.productName}">Item</span>
+                    <span class="text-gray-600">
+                        <strong th:text="${item.unitsSold}">0</strong> sold ·
+                        <span th:text="'₹' + ${#numbers.formatDecimal(item.revenue, 1, 2)}">₹0.00</span>
+                    </span>
+                </div>
+            </div>
+        </section>
+
+        <section class="border border-gray-200 rounded-lg bg-white overflow-hidden">
+            <div class="px-6 py-4 border-b border-gray-200">
+                <h2 class="text-base font-semibold text-gray-900">Peak Hour Breakdown</h2>
+            </div>
+            <div th:if="${analytics?.peakHourBreakdown == null or #maps.isEmpty(analytics.peakHourBreakdown)}"
+                 class="p-8 text-center text-sm text-gray-500">No hourly demand data yet.</div>
+            <div th:unless="${analytics?.peakHourBreakdown == null or #maps.isEmpty(analytics.peakHourBreakdown)}"
+                 class="divide-y divide-gray-200">
+                <div th:each="entry : ${analytics.peakHourBreakdown}" class="px-6 py-3 flex items-center justify-between text-sm">
+                    <span class="font-medium text-gray-900" th:text="${entry.key}">12:00</span>
+                    <span class="px-2.5 py-0.5 rounded bg-gray-100 text-xs font-medium text-gray-800"
+                          th:text="${entry.value} + ' orders'">0 orders</span>
+                </div>
+            </div>
+        </section>
     </div>
 
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
