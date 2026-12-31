@@ -1,111 +1,287 @@
+<div align="center">
+
+<img src="src/main/resources/static/images/logo.png" alt="Campus Eats Logo" width="120"/>
+
 # Campus Eats
 
-Campus Eats is a pure-Java full-stack multi-seller campus marketplace built with **Spring Boot 3.4**, **Java 25**, **Spring Data JPA / Hibernate**, **MySQL**, **Spring Security**, **Thymeleaf**, **HTMX**, and **Tailwind CSS**—packaged as a single executable JAR.
+### Order Ahead. Skip the Queue. Collect Your Food.
+
+A digital campus food-ordering platform connecting students and canteen vendors through a unified marketplace.
+
+[![Live Website](https://img.shields.io/badge/Live_Website-Campus_Eats-000000?style=for-the-badge&logo=googlechrome&logoColor=white)](https://campus-eats-rq0s.onrender.com/products)
+
+</div>
 
 ---
 
-## Architecture & Tech Stack
+## About Campus Eats
 
-- **Backend & Web:** Java 25, Spring Boot 3.4 (`spring-boot-starter-web`, `spring-boot-starter-validation`, `spring-boot-starter-security`)
-- **Database:** MySQL 8+ (production) & H2 in MySQL mode (isolated integration tests) via Spring Data JPA + Hibernate (`ddl-auto: validate` against `src/main/resources/schema.sql`)
-- **Frontend (100% Server-Side Java):** Thymeleaf + `thymeleaf-extras-springsecurity6` + HTMX 2.x + Tailwind CSS (minimalistic white theme)
-- **Build:** Apache Maven (`mvn clean test package`) with Lombok `1.18.38` (OpenJDK 25 compatible)
+Campus Eats is an online food-ordering platform designed specifically for educational institutions. It simplifies the traditional canteen experience by allowing students to browse menus, order meals in advance, schedule pickup times and collect their food without waiting in long queues.
 
----
+The platform also provides canteen vendors with a dedicated dashboard to manage food listings, inventory, incoming orders and kitchen operations.
 
-## Relational SQL Schema & Entity Relationships
+## How Campus Eats Works
 
-Defined in [`src/main/resources/schema.sql`](src/main/resources/schema.sql):
-
-- `users` (`user_id` PK, `full_name`, `email` UNIQUE, `password_hash`, `phone_number`, `role` [`BUYER`, `SELLER`, `ADMIN`], `account_status`, `created_at`, `updated_at`)
-- `products` (`product_id` PK, `seller_id` FK → `users.user_id`, `product_name`, `description`, `price`, `available_quantity`, `category`, `image_url`, `product_status` [`ACTIVE`, `INACTIVE`, `OUT_OF_STOCK`], `version`, `created_at`, `updated_at`)
-- `carts` (`cart_id` PK, `buyer_id` UNIQUE FK → `users.user_id`)
-- `cart_items` (`cart_item_id` PK, `cart_id` FK → `carts.cart_id`, `product_id` FK → `products.product_id`, `quantity`, `added_at`)
-- `addresses` (`address_id` PK, `buyer_id` FK → `users.user_id`, `full_address`, `city`, `state`, `postal_code`, `is_default`, `created_at`)
-- `orders` (`order_id` PK, `order_number` UNIQUE, `buyer_id` FK → `users.user_id`, `delivery_address_id` FK → `addresses.address_id`, `total_amount`, `order_status`, `payment_status`, `created_at`, `updated_at`)
-- `seller_sub_orders` (`sub_order_id` PK, `order_id` FK → `orders.order_id`, `seller_id` FK → `users.user_id`, `total_amount`, `sub_order_status`, `created_at`, `updated_at`)
-- `order_items` (`order_item_id` PK, `sub_order_id` FK → `seller_sub_orders.sub_order_id`, `order_id` FK → `orders.order_id`, `product_id` FK → `products.product_id`, `seller_id`, `quantity`, `unit_price`, `subtotal`, `item_status`)
-- `payments` (`payment_id` PK, `order_id` UNIQUE FK → `orders.order_id`, `payment_method` [`COD`, `ONLINE_PENDING`, `ONLINE_VERIFIED`], `payment_status`, `transaction_ref`, `created_at`)
-
-### Concurrency & Inventory Guarantees
-- Adding/updating items in a cart **never** deducts `products.available_quantity`.
-- Checkout (`CheckoutService.placeOrder`) runs inside `@Transactional`, acquires `PESSIMISTIC_WRITE` row locks in deterministic `product_id` order to prevent deadlocks, validates live `ACTIVE` status and stock, computes totals strictly from database `products.price`, and executes an atomic conditional decrement (`WHERE product_id = :id AND available_quantity >= :qty`).
-- Buyer order cancellations (eligible `PENDING` / `CONFIRMED`) and seller rejections (`PENDING` → `REJECTED`) atomically restore `available_quantity`.
-
----
-
-## Web & REST Endpoints
-
-### Authentication & Public Discovery
-| Method | Path | Description |
-| :--- | :--- | :--- |
-| `GET` | `/` | Redirects to Marketplace or role dashboard |
-| `GET` | `/products`, `/products/{id}` | Public product discovery, search, category filter & detail |
-| `GET` / `POST` | `/auth/buyer/login`, `/auth/buyer/register` | Buyer login & registration (`ROLE_BUYER`) |
-| `GET` / `POST` | `/auth/seller/login`, `/auth/seller/register` | Seller login & registration (`ROLE_SELLER`) |
-| `POST` | `/auth/logout` | Session invalidation & logout |
-| `GET` | `/api/public/products`, `/api/public/products/{id}`, `/api/public/categories` | Public JSON catalog endpoints |
-
-### Buyer Endpoints (`ROLE_BUYER` only)
-| Method | Path | Description |
-| :--- | :--- | :--- |
-| `GET` | `/buyer/dashboard` | Buyer overview, active orders, saved addresses |
-| `GET` | `/buyer/cart` | Live-validated shopping cart |
-| `POST` | `/buyer/cart/add`, `/buyer/cart/update/{id}`, `/buyer/cart/remove/{id}` | HTMX / MVC cart mutations |
-| `GET` / `POST` | `/buyer/checkout` | Delivery address, payment method, atomic order placement |
-| `GET` | `/buyer/orders`, `/buyer/orders/{id}` | Unified order history & multi-seller sub-order tracker |
-| `POST` | `/buyer/orders/{id}/cancel` | Cancel eligible order & restore stock |
-| `GET` / `POST` | `/buyer/profile`, `/buyer/addresses` | Profile, password & address book management |
-| `GET/POST/PUT/DELETE` | `/api/buyer/cart/**`, `/api/buyer/addresses/**`, `/api/buyer/checkout`, `/api/buyer/orders/**` | Buyer JSON REST API (RFC 7807 `ProblemDetail` errors) |
-
-### Seller Endpoints (`ROLE_SELLER` only)
-| Method | Path | Description |
-| :--- | :--- | :--- |
-| `GET` | `/seller/dashboard` | Revenue KPIs, low-stock alerts (`<= 5`), recent orders |
-| `GET` / `POST` | `/seller/products`, `/seller/products/{id}/edit`, `/seller/products/{id}/toggle`, `/seller/products/{id}/delete` | Seller-scoped product CRUD & status toggles |
-| `GET` / `POST` | `/seller/orders`, `/seller/orders/{subOrderId}/status` | Seller-scoped sub-order fulfillment & state machine transitions |
-| `GET` / `POST` | `/seller/profile` | Seller profile & password management |
-| `GET/POST/PUT/PATCH/DELETE` | `/api/seller/analytics`, `/api/seller/products/**`, `/api/seller/orders/**` | Seller JSON REST API (RFC 7807 `ProblemDetail` errors) |
-
----
-
-## Local Setup & Running
-
-### 1. MySQL Database Setup
-```sql
-CREATE DATABASE campus_eats CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-CREATE USER 'campus_eats'@'localhost' IDENTIFIED BY 'your_password';
-GRANT ALL PRIVILEGES ON campus_eats.* TO 'campus_eats'@'localhost';
-FLUSH PRIVILEGES;
+```mermaid
+flowchart TD
+    A[Browse Food Marketplace] --> B[Sign In as Buyer]
+    B --> C[Select Food Items]
+    C --> D[Add Items to Cart]
+    D --> E[Choose Pickup Slot and Payment Method]
+    E --> F{Stock and Slot Available?}
+    F -->|No| C
+    F -->|Yes| G[Order Successfully Placed]
+    G --> H[Seller Receives Order]
+    H --> I[Food Preparation]
+    I --> J[Ready for Pickup]
+    J --> K[QR or OTP Verification]
+    K --> L[Order Collected]
+    L --> M[Earn Loyalty Points and Review]
 ```
 
-### 2. Environment Variables
-```bash
-export DB_URL="jdbc:mysql://localhost:3306/campus_eats?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
-export DB_USERNAME="campus_eats"
-export DB_PASSWORD="your_password"
+---
+
+## Student Portal
+
+The student portal provides a complete food-ordering experience.
+
+### 1. Account Registration and Login
+
+Students can create an account or sign in using their registered credentials. Google sign-in is also available when configured.
+
+### 2. Explore the Marketplace
+
+Students can browse available food items and view:
+
+- Product images and descriptions
+- Food prices
+- Available quantities
+- Estimated preparation times
+- Vegetarian, egg and non-vegetarian classifications
+- Customer ratings and reviews
+- Combo deals
+- Rapid Grab items
+
+Search, category filters and sorting options help students find their preferred meals quickly.
+
+### 3. Shopping Cart
+
+Students can add food items from multiple canteen vendors into a single shopping cart.
+
+The cart allows students to:
+
+- Increase or decrease quantities
+- Remove unwanted items
+- Review selected products
+- Check the total order amount
+- Proceed to checkout
+
+### 4. Pickup Slot Booking
+
+Students can select an available pickup time according to their college schedule.
+
+Each pickup slot has a limited booking capacity. Once a slot becomes full, students must choose another available time.
+
+This helps manage overcrowding during lunch hours and class breaks.
+
+### 5. Checkout and Payment
+
+Students can review their order, apply available loyalty points and choose a payment option.
+
+| Payment Method | Description |
+|---|---|
+| Pay at Counter | Pay using cash or UPI when collecting the order. |
+| Campus Wallet | Use the available in-app wallet balance. |
+| Online Verified | Demonstration payment option with immediate order confirmation. |
+
+> The current wallet top-up and online-verified payment functionality are demonstration features and do not include independently verified payment gateway transactions.
+
+### 6. Live Order Tracking
+
+After placing an order, students can monitor its progress directly through the website.
+
+| Order Status | Description |
+|---|---|
+| Pending | Order is awaiting confirmation. |
+| Confirmed | Order has been confirmed. |
+| Preparing | The canteen is preparing the food. |
+| Ready for Pickup | Food is ready for collection. |
+| Collected | The student has collected the order. |
+| Cancelled | An eligible order has been cancelled. |
+| Rejected | The seller has declined the order. |
+
+### 7. QR Code and OTP Verification
+
+Every successfully placed order generates a unique pickup QR code and a six-digit OTP.
+
+Students can present either credential at the canteen counter. The seller verifies the pickup token or OTP before recording the order as collected.
+
+### 8. Loyalty Points and Reviews
+
+Students can earn loyalty points on eligible collected orders.
+
+- Earn 1 loyalty point for every ₹10 spent.
+- Redeem 1 loyalty point for a ₹1 discount.
+- View available loyalty points from the student profile.
+- Submit ratings and reviews for completed purchases.
+
+---
+
+## Seller Portal
+
+The seller portal enables canteen vendors to manage their digital storefront and daily operations independently.
+
+### Dashboard
+
+Sellers can monitor:
+
+- Total revenue
+- Today's revenue
+- Incoming orders
+- Recent orders
+- Active products
+- Low-stock alerts
+- Customer demand patterns
+
+### Product Management
+
+Sellers can:
+
+- Add new food items
+- Update product information
+- Modify prices
+- Upload product image URLs
+- Manage available quantities
+- Set dietary classifications
+- Configure preparation times
+- Activate or deactivate listings
+- Create combo deals
+- Identify Rapid Grab products
+
+### Order Management
+
+Sellers receive their assigned orders through a dedicated kitchen order interface.
+
+```mermaid
+flowchart LR
+    A[Pending] --> B[Confirmed]
+    B --> C[Preparing]
+    C --> D[Ready for Pickup]
+    D --> E[Collected]
+    A --> F[Rejected]
+    A --> G[Cancelled]
+    B --> G
 ```
 
-### 3. Build, Test & Run
-```bash
-# Run isolated H2 integration & concurrency tests and build executable JAR
-mvn clean test package
+Each seller manages only their own products and assigned order tickets.
 
-# Run the application
-mvn spring-boot:run
-# or: java -jar target/campus-eats-0.0.1-SNAPSHOT.jar
+### Kitchen Rush Mode
+
+During peak hours, sellers can enable Kitchen Rush Mode.
+
+This adds an additional 10 minutes to the relevant preparation estimate, helping students account for increased kitchen demand.
+
+### Pickup Verification
+
+Sellers can verify a student's unique QR token or six-digit OTP before handing over the order and recording collection.
+
+---
+
+## Intelligent Inventory Management
+
+Campus Eats manages inventory based on successful order placement rather than shopping cart activity.
+
+For example, suppose a canteen has only **10 burgers** available.
+
+- Multiple students can add burgers to their respective carts.
+- Adding products to a cart does not reserve stock.
+- Available stock is checked again during checkout.
+- Inventory is deducted when an order is successfully placed.
+- Orders exceeding the remaining quantity are prevented.
+- Eligible cancellations and rejections restore stock.
+
+This prevents overselling when multiple students attempt to purchase the same food item simultaneously.
+
+---
+
+## Multi-Vendor Ordering
+
+Students can purchase products from different canteen vendors using a single shopping cart.
+
+```mermaid
+flowchart TD
+    A[Student Shopping Cart] --> B[Single Checkout]
+    B --> C[Main Order]
+    C --> D[Vendor A Order]
+    C --> E[Vendor B Order]
+    C --> F[Vendor C Order]
+    D --> G[Individual Preparation]
+    E --> G
+    F --> G
+    G --> H[Student Order Tracking]
 ```
 
-Application runs at `http://localhost:8080`.
+Campus Eats automatically separates the main order into vendor-specific order tickets, allowing every seller to independently manage their assigned food items.
 
-### Google OAuth 2.0 Sign-In Setup
+---
 
-1. Open [Google Cloud Console — Credentials](https://console.cloud.google.com/apis/credentials) and create an **OAuth 2.0 Client ID** (**Web application**).
-2. Add `http://localhost:8080/login/oauth2/code/google` under **Authorized redirect URIs**.
-3. Export the credentials before starting the application:
-   ```bash
-   export GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com
-   export GOOGLE_CLIENT_SECRET=your-client-secret
-   mvn spring-boot:run
-   ```
-   If `GOOGLE_CLIENT_ID` is not set (`disabled`), standard email/password sign-in continues to work and clicking **Continue with Google** displays a helpful configuration notice on `/auth/login`.
+## Key Features
+
+| Feature | Description |
+|---|---|
+| Role-Based Accounts | Separate buyer and seller portals. |
+| Food Marketplace | Search, browse, filter and compare food items. |
+| Multi-Vendor Cart | Order from multiple canteen vendors. |
+| Pickup Scheduling | Book capacity-controlled pickup slots. |
+| Live Order Tracking | Receive kitchen status updates. |
+| QR and OTP Verification | Identify and verify order collection. |
+| Inventory Management | Prevent overselling during simultaneous checkout. |
+| Campus Wallet | In-app wallet balance management. |
+| Loyalty Rewards | Earn and redeem points. |
+| Combo Deals | Purchase discounted food bundles. |
+| Rapid Grab | Discover quick-preparation food items. |
+| Kitchen Rush Mode | Adjust preparation estimates during peak hours. |
+| Seller Analytics | Monitor revenue, orders and inventory. |
+| Verified Reviews | Rate previously purchased food items. |
+
+---
+
+## Problems Campus Eats Addresses
+
+- Long queues at college canteens.
+- Overcrowding during lunch breaks.
+- Limited time between classes.
+- Unorganized food-ordering processes.
+- Uncertain food availability.
+- Difficulties managing simultaneous orders.
+- Lack of order preparation updates.
+- Manual inventory management.
+- Inefficient order collection.
+
+Campus Eats brings these operations together into a single platform designed to improve the campus dining experience for both students and vendors.
+
+---
+
+## Quick Access
+
+| Portal | Link |
+|---|---|
+| Live Marketplace | [Explore Campus Eats](https://campus-eats-rq0s.onrender.com/products) |
+| Student Login | [Buyer Portal](https://campus-eats-rq0s.onrender.com/auth/buyer/login) |
+| Student Registration | [Create Buyer Account](https://campus-eats-rq0s.onrender.com/auth/buyer/register) |
+| Seller Login | [Seller Portal](https://campus-eats-rq0s.onrender.com/auth/seller/login) |
+| Seller Registration | [Create Seller Account](https://campus-eats-rq0s.onrender.com/auth/seller/register) |
+
+> The website may take a little longer to load on the first visit while the hosted service starts.
+
+---
+
+<div align="center">
+
+### Campus Eats
+
+**Less Waiting. More Convenience. Better Campus Dining.**
+
+Developed by [Shaik Abdul Farooq](https://github.com/shaikabdulfarooq)
+
+</div>
