@@ -2,9 +2,9 @@
 
 <img src="src/main/resources/static/images/logo.png" alt="Campus Eats Logo" width="120"/>
 
-# Campus Eats
+<h1>Campus Eats</h1>
 
-### Order Ahead. Skip the Queue. Collect Your Food.
+<h3>Order Ahead. Skip the Queue. Collect Your Food.</h3>
 
 A digital campus food-ordering platform connecting students and canteen vendors through a unified marketplace.
 
@@ -20,34 +20,63 @@ Campus Eats is an online food-ordering platform designed specifically for educat
 
 The platform also provides canteen vendors with a dedicated dashboard to manage food listings, inventory, incoming orders and kitchen operations.
 
+---
+
 ## How Campus Eats Works
 
-```mermaid
-flowchart TD
-    A[Browse Food Marketplace] --> B[Sign In as Buyer]
-    B --> C[Select Food Items]
-    C --> D[Add Items to Cart]
-    D --> E[Choose Pickup Slot and Payment Method]
-    E --> F{Stock and Slot Available?}
-    F -->|No| C
-    F -->|Yes| G[Order Successfully Placed]
-    G --> H[Seller Receives Order]
-    H --> I[Food Preparation]
-    I --> J[Ready for Pickup]
-    J --> K[QR or OTP Verification]
-    K --> L[Order Collected]
-    L --> M[Earn Loyalty Points and Review]
+```text
+        Browse Food Marketplace
+                  │
+                  ▼
+          Student Registration
+                  │
+                  ▼
+          Select Food Items
+                  │
+                  ▼
+            Add to Cart
+                  │
+                  ▼
+       Select Pickup Slot & Payment
+                  │
+                  ▼
+          Stock Verification
+                  │
+                  ▼
+          Order Confirmation
+                  │
+                  ▼
+          Seller Receives Order
+                  │
+                  ▼
+           Food Preparation
+                  │
+                  ▼
+           Ready for Pickup
+                  │
+                  ▼
+         QR / OTP Verification
+                  │
+                  ▼
+            Order Collected
+                  │
+                  ▼
+       Loyalty Points & Reviews
 ```
 
 ---
 
 ## Student Portal
 
-The student portal provides a complete food-ordering experience.
+The student portal provides a complete digital food-ordering experience.
 
 ### 1. Account Registration and Login
 
-Students can create an account or sign in using their registered credentials. Google sign-in is also available when configured.
+Students can create an account or sign in using their registered credentials.
+
+Google sign-in is also available when configured.
+
+Each student receives access to a personal account containing their shopping cart, order history, wallet, loyalty points and saved addresses.
 
 ### 2. Explore the Marketplace
 
@@ -116,6 +145,8 @@ Every successfully placed order generates a unique pickup QR code and a six-digi
 
 Students can present either credential at the canteen counter. The seller verifies the pickup token or OTP before recording the order as collected.
 
+This helps identify the correct order and prevents incorrect order handovers.
+
 ### 8. Loyalty Points and Reviews
 
 Students can earn loyalty points on eligible collected orders.
@@ -162,15 +193,27 @@ Sellers can:
 
 Sellers receive their assigned orders through a dedicated kitchen order interface.
 
-```mermaid
-flowchart LR
-    A[Pending] --> B[Confirmed]
-    B --> C[Preparing]
-    C --> D[Ready for Pickup]
-    D --> E[Collected]
-    A --> F[Rejected]
-    A --> G[Cancelled]
-    B --> G
+```text
+          Incoming Order
+                │
+                ▼
+             Pending
+                │
+        ┌───────┼────────┐
+        ▼       ▼        ▼
+    Rejected Confirmed Cancelled
+                │
+                ▼
+            Preparing
+                │
+                ▼
+         Ready for Pickup
+                │
+                ▼
+        QR / OTP Verification
+                │
+                ▼
+             Collected
 ```
 
 Each seller manages only their own products and assigned order tickets.
@@ -184,6 +227,12 @@ This adds an additional 10 minutes to the relevant preparation estimate, helping
 ### Pickup Verification
 
 Sellers can verify a student's unique QR token or six-digit OTP before handing over the order and recording collection.
+
+### Combo Deals
+
+Sellers can combine eligible food products into discounted meal bundles.
+
+Students can discover available combo deals and add them directly to their shopping cart.
 
 ---
 
@@ -200,7 +249,24 @@ For example, suppose a canteen has only **10 burgers** available.
 - Orders exceeding the remaining quantity are prevented.
 - Eligible cancellations and rejections restore stock.
 
-This prevents overselling when multiple students attempt to purchase the same food item simultaneously.
+### Inventory Management Example
+
+```text
+          Available Stock: 10 Burgers
+                      │
+          ┌───────────┴───────────┐
+          ▼                       ▼
+     Student A               Student B
+     Orders 6                Orders 6
+          │                       │
+          ▼                       ▼
+    Checkout Success       Stock Unavailable
+          │                       │
+          ▼                       ▼
+    Remaining Stock: 4      Adjust Quantity
+```
+
+This illustrates how checkout prevents overselling when multiple students attempt to purchase the same food item simultaneously.
 
 ---
 
@@ -208,20 +274,34 @@ This prevents overselling when multiple students attempt to purchase the same fo
 
 Students can purchase products from different canteen vendors using a single shopping cart.
 
-```mermaid
-flowchart TD
-    A[Student Shopping Cart] --> B[Single Checkout]
-    B --> C[Main Order]
-    C --> D[Vendor A Order]
-    C --> E[Vendor B Order]
-    C --> F[Vendor C Order]
-    D --> G[Individual Preparation]
-    E --> G
-    F --> G
-    G --> H[Student Order Tracking]
+```text
+              Student Shopping Cart
+                        │
+                        ▼
+                Single Checkout
+                        │
+                        ▼
+                   Main Order
+                        │
+       ┌────────────────┼────────────────┐
+       ▼                ▼                ▼
+   Vendor A         Vendor B         Vendor C
+   Food Order       Food Order       Food Order
+       │                │                │
+       ▼                ▼                ▼
+   Preparation      Preparation      Preparation
+       │                │                │
+       └────────────────┼────────────────┘
+                        ▼
+              Student Order Tracking
+                        │
+                        ▼
+                  Order Collection
 ```
 
 Campus Eats automatically separates the main order into vendor-specific order tickets, allowing every seller to independently manage their assigned food items.
+
+Students can monitor individual seller order statuses from one unified order page.
 
 ---
 
@@ -231,6 +311,7 @@ Campus Eats automatically separates the main order into vendor-specific order ti
 |---|---|
 | Role-Based Accounts | Separate buyer and seller portals. |
 | Food Marketplace | Search, browse, filter and compare food items. |
+| Google Sign-In | Convenient authentication when configured. |
 | Multi-Vendor Cart | Order from multiple canteen vendors. |
 | Pickup Scheduling | Book capacity-controlled pickup slots. |
 | Live Order Tracking | Receive kitchen status updates. |
@@ -243,22 +324,55 @@ Campus Eats automatically separates the main order into vendor-specific order ti
 | Kitchen Rush Mode | Adjust preparation estimates during peak hours. |
 | Seller Analytics | Monitor revenue, orders and inventory. |
 | Verified Reviews | Rate previously purchased food items. |
+| Order History | View previously placed orders. |
+| Dietary Filters | Filter vegetarian, egg and non-vegetarian dishes. |
+| Low-Stock Alerts | Help sellers identify products requiring restocking. |
 
 ---
 
 ## Problems Campus Eats Addresses
 
-- Long queues at college canteens.
-- Overcrowding during lunch breaks.
-- Limited time between classes.
-- Unorganized food-ordering processes.
-- Uncertain food availability.
-- Difficulties managing simultaneous orders.
-- Lack of order preparation updates.
-- Manual inventory management.
-- Inefficient order collection.
+| Traditional Canteen Problem | Campus Eats Solution |
+|---|---|
+| Long waiting queues | Advance food ordering |
+| Overcrowding during breaks | Scheduled pickup slots |
+| Limited time between classes | Rapid Grab and advance preparation |
+| Uncertain food availability | Inventory-aware product listings |
+| Simultaneous food orders | Stock-validated checkout |
+| Lack of order updates | Live kitchen and order tracking |
+| Manual order management | Dedicated seller dashboard |
+| Incorrect order handovers | QR code and OTP verification |
+| Managing multiple vendors | Unified multi-vendor marketplace |
+| Manual stock monitoring | Inventory management and low-stock alerts |
 
-Campus Eats brings these operations together into a single platform designed to improve the campus dining experience for both students and vendors.
+---
+
+## Benefits
+
+### For Students
+
+- Save valuable time during college breaks.
+- Browse food items before visiting the canteen.
+- Plan meals according to class schedules.
+- Track food preparation progress.
+- Discover available discounts and combo offers.
+- Collect orders using QR or OTP verification.
+
+### For Canteen Vendors
+
+- Organize incoming orders efficiently.
+- Manage food availability and inventory.
+- Monitor revenue and customer demand.
+- Prepare food according to scheduled orders.
+- Reduce confusion during peak hours.
+- Provide a more organized collection experience.
+
+### For Educational Institutions
+
+- Reduce canteen overcrowding.
+- Encourage organized campus food services.
+- Improve the overall student dining experience.
+- Support digital transformation within the campus.
 
 ---
 
@@ -278,10 +392,18 @@ Campus Eats brings these operations together into a single platform designed to 
 
 <div align="center">
 
-### Campus Eats
+<h2>Campus Eats</h2>
 
-**Less Waiting. More Convenience. Better Campus Dining.**
+<strong>Less Waiting. More Convenience. Better Campus Dining.</strong>
 
-Developed by [Shaik Abdul Farooq](https://github.com/shaikabdulfarooq)
+<br/>
+
+Developed by <a href="https://github.com/shaikabdulfarooq">Shaik Abdul Farooq</a>
+
+<br/><br/>
+
+<a href="https://campus-eats-rq0s.onrender.com/products">
+<img src="https://img.shields.io/badge/Explore_Campus_Eats-Visit_Website-000000?style=for-the-badge" alt="Visit Campus Eats"/>
+</a>
 
 </div>
